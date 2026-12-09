@@ -151,7 +151,8 @@ def duration_days(text):
     if not match:
         return None
     unit = match[2].lower().rstrip("s")
-    return float(match[1]) * {"hour": 1 / 24, "day": 1, "week": 7, "month": 30, "year": 365}[unit]
+    # calendar averages, so 84 months and 7 years are the same period
+    return round(float(match[1]) * {"hour": 1 / 24, "day": 1, "week": 7, "month": 365.25 / 12, "year": 365.25}[unit], 3)
 
 
 RULE = re.compile(r"^\W*(?:if|when|whenever|where|unless)\b(?P<cond>.+?),\s*(?:then\s+)?(?P<out>.+?)\W*$", re.I | re.S)

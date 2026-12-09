@@ -44,6 +44,11 @@ entities need a non-generic name and a stated property; features only from featu
 named as an owner is not an actor; connects_to only from diagram connectors; one name, one type (an inventory table's type wins, the
 more specific register first; a component is never also an integration) with a `type_conflict` review item; glossary and "called X in
 older documents" aliases. Replay: Case 1 recall 0.957, precision 0.68 -> 0.80; Case 2 recall 0.947 -> 0.969, precision 0.70 -> 0.83.
+Slice 3 done: gaps and conflicts run on the merged, admitted entities. Durations compare on calendar averages (84 months = 7
+years). Approval statements compare amounts and scope ("every X" against "only X with Y"); an approval requirement that names no
+subject is compared with an AI component's approval statements about the same approved object. Direction conflicts only between
+explicit one-way labels. Not done: a note under a table qualifying a cell (no general rule found that the tuning cases exercise).
+Replay: Case 2 conflicts 3/4 -> 4/4, recall 0.977, precision 0.83; Case 1 unchanged.
 
 **Next:** M6 (taxonomy, admission rules, one entity one type, the ten-section `report` view). Case 2 runs live only when the user says so.
 
