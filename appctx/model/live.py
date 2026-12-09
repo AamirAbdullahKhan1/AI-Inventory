@@ -3,7 +3,7 @@ import json
 from time import monotonic, sleep
 from urllib import error, parse, request as urlrequest
 
-from .providers import ModelError, NotAnalysed, Result, Truncated, cache_key, check_schema
+from .providers import ModelError, NotAnalysed, Result, Truncated, cache_key, check_schema, effort_variant
 
 RETRYABLE = {408, 429, 500, 502, 503, 504}
 TOTAL_DEADLINE = 900
@@ -35,7 +35,7 @@ class LiveProvider:
         return body
 
     def complete(self, request):
-        key = cache_key(self.config.deployment, request)
+        key = cache_key(self.config.deployment, request, effort_variant())
         hit = self.cache.get(key)
         if hit is not None:
             return Result(json.loads(hit["response"]), hit.get("usage", {}), "cache")
@@ -119,4 +119,5 @@ class LiveProvider:
         usage = reply.get("usage") or {}
         details = usage.get("prompt_tokens_details") or {}
         return text, {"prompt_tokens": usage.get("prompt_tokens", 0), "completion_tokens": usage.get("completion_tokens", 0),
-                      "cached_tokens": details.get("cached_tokens", 0)}
+                      "cached_tokens": details.get("cached_tokens", 0),
+                      "reasoning_tokens": (usage.get("completion_tokens_details") or {}).get("reasoning_tokens", 0)}

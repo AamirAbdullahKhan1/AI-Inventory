@@ -362,7 +362,8 @@ def format_report(report):
     if eff:
         lines.append("")
         lines.append(f"Efficiency: {eff['calls']} calls, input {eff['input_tokens']:,}, output {eff['output_tokens']:,} "
-                     f"(output/input {eff['output_to_input']}), cached input {eff['cached_input_tokens']:,}, "
+                     f"(output/input {eff['output_to_input']}), reasoning {eff.get('reasoning_tokens') or 0:,} of the output, "
+                     f"cached input {eff['cached_input_tokens']:,}, "
                      f"{eff['tokens_per_1k_chars']} tokens per 1,000 characters, {eff['seconds']} s")
         for d in eff["documents"]:
             lines.append(f"  {d['file']:<34} calls {d['calls']:>3}  in {d['input_tokens']:>7,}  out {d['output_tokens']:>7,}  "

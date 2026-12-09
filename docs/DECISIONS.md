@@ -56,6 +56,15 @@ facts pass; inventory tables keep names and unmapped columns). Estimate from re-
 down to about 30% (Case 1 231,165 -> 71,106; Case 2 62,608 -> 18,358); document text sent down to 81% (Case 1) and 72% (Case 2).
 The prompts changed, so the Case 1 and 2 caches no longer answer: replay of those cases needs a new live round. The fake provider
 drops a scripted entry whose unit the request did not show (an ambiguous match is still an error); fixtures converted to the compact shape.
+Live round 1 (Cases 1 and 2, new prompts): total tokens Case 1 54,489 -> 35,882 (-34%), Case 2 45,487 -> 26,265 (-42%); output/input
+0.51 and 0.46. Fixes from it, all post-model: an entity named exactly as the application is rejected (the application itself); a store
+or component whose name carries an AI word (prompt, LLM, embedding, guardrail, evaluator, agent) becomes an AI component unless a table
+types it; a requirement without an ID that opens with the name of a system part or the application is a design statement about it, not
+a requirement; when the documents label their business rules (Rule 1:, BR-01), unlabelled if/when sentences are not further rules;
+merge suggestions naming an entity removed later are dropped (selfcheck failure); an excluded unit is listed in full unless a dropped
+claim already quotes all of it. The deployment is a reasoning model: hidden reasoning counts as output (grouping replies cost more
+tokens than their characters), so reasoning tokens are now recorded, and an AZURE_OPENAI_REASONING_EFFORT set in the environment for a
+run is part of the cache key (unset, keys are unchanged).
 
 **Next:** M6 (taxonomy, admission rules, one entity one type, the ten-section `report` view). Case 2 runs live only when the user says so.
 

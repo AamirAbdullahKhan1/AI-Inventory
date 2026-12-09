@@ -142,6 +142,61 @@ def requirements(ctx):
         modal = any(c["status"] == "stated" for c in entity["claims"].get("modality", []))
         if not (entity.get("authored_id") or modal or USER_STORY.match(text)):
             ctx.reject(entity, "not a requirement: no authored ID, modal word or priority")
+            continue
+        subject = None if entity.get("authored_id") or USER_STORY.match(text) else named_subject(ctx, text)
+        if subject:
+            ctx.reject(entity, f"a design statement about '{subject}' without a requirement ID; read as that entity's fields")
+
+
+SUBJECT_TYPES = ("component", "ai_component", "integration", "data_store", "api")
+
+
+def named_subject(ctx, text):
+    """The application or a named system part when the sentence opens with its name ("The X must ...", "X will never ...")."""
+    opening = ids.normalise(re.sub(r"^\W*(?:the|an?)\s+", "", text, flags=re.I))
+    names = [ctx.application] + [n for e in ctx.entities.values() if e["type"] in SUBJECT_TYPES
+                                 for n in [e["name"]] + list(e.get("aliases") or [])]
+    for name in sorted(names, key=len, reverse=True):
+        key = ids.normalise(name)
+        if key and (opening == key or opening.startswith(key + " ")):
+            return name
+    return None
+
+
+AI_NAME = re.compile(r"\b(?:prompts?|llms?|embeddings?|guardrails?|evaluators?|agents?)\b", re.I)
+
+
+def own_name(ctx):
+    """An entity named exactly as the application is the application itself, not one of its parts."""
+    key = ids.normalise(ctx.application)
+    for entity in [e for e in ctx.entities.values() if e["type"] in NAMED_TYPES]:
+        if ids.normalise(entity["name"]) == key:
+            ctx.reject(entity, "the application itself, not a part of it")
+
+
+def ai_named(ctx):
+    """A store or component named as an AI part (a prompt library, an embedding service) is an AI component, unless a
+    table types it."""
+    for entity in [e for e in ctx.entities.values() if e["type"] in ("data_store", "component")]:
+        if table_typed(entity) or not AI_NAME.search(entity["name"]):
+            continue
+        target = ids.new_entity(ctx.application, "ai_component", entity["name"], authored_id=entity.get("authored_id"))
+        winner = ctx.entities.setdefault(target["id"], target)
+        ctx.absorb(winner, entity, f"named as an AI part; was typed {entity['type']}")
+        ctx.notes.append(f"'{entity['name']}' retyped from {entity['type']} to ai_component (AI word in its name)")
+
+
+def unlabelled_rules(ctx):
+    """When the documents label their business rules (Rule 1:, BR-01), an unlabelled if/when sentence is a condition on
+    something else (an AI component's behaviour, a workflow step), not another business rule."""
+    rules = [e for e in ctx.entities.values() if e["type"] == "business_rule"]
+    def labelled(rule):
+        return bool(rule.get("authored_id") or RULE_LABEL.match(rule["name"]) or RULE_LABEL.match(rule.get("display_name") or ""))
+    if not any(labelled(r) for r in rules):
+        return
+    for rule in rules:
+        if not labelled(rule):
+            ctx.reject(rule, "an unlabelled if/when sentence in documents that label their business rules")
 
 
 RULE_LINE = re.compile(r"^\W*(?:business\s+)?rule\s*\d+[a-z]?\s*[:.)\-–]\s*(?P<body>.{8,})$", re.I | re.S)
@@ -296,8 +351,11 @@ def apply(application, entities, relationships, suggestions, index, ledgers):
     ctx = Context(application, entities, relationships, suggestions, index)
     aliases(ctx, ledgers)
     one_type(ctx)
+    own_name(ctx)
+    ai_named(ctx)
     requirements(ctx)
     labelled_rules(ctx, ledgers)
+    unlabelled_rules(ctx)
     data_entities(ctx)
     features(ctx)
     actors(ctx)

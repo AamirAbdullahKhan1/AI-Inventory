@@ -65,8 +65,15 @@ class Result:
     source: str          # live | cache | fake
 
 
-def cache_key(deployment, request):
-    packed = json.dumps([deployment, request.system, request.user, request.schema], sort_keys=True, ensure_ascii=False)
+def effort_variant():
+    """A reasoning effort set in the environment for this run keys its answers apart. Unset, keys are unchanged."""
+    import os
+    return os.environ.get("AZURE_OPENAI_REASONING_EFFORT", "").strip()
+
+
+def cache_key(deployment, request, variant=""):
+    parts = [deployment, request.system, request.user, request.schema] + ([f"reasoning_effort={variant}"] if variant else [])
+    packed = json.dumps(parts, sort_keys=True, ensure_ascii=False)
     return sha256(packed.encode("utf-8")).hexdigest()
 
 
@@ -150,11 +157,13 @@ class Usage:
             # per document: the tokens each answer cost when it was made (a cached answer keeps its original usage),
             # so a replay reports the same efficiency as the live run that produced the answers
             row = self.by_artifact.setdefault(artifact_id or "", {"calls": 0, "input_tokens": 0, "output_tokens": 0,
-                                                                 "cached_input_tokens": 0, "model_seconds": 0.0})
+                                                                 "cached_input_tokens": 0, "reasoning_tokens": 0,
+                                                                 "model_seconds": 0.0})
             row["calls"] += 1
             row["input_tokens"] += result.usage.get("prompt_tokens", 0)
             row["output_tokens"] += result.usage.get("completion_tokens", 0)
             row["cached_input_tokens"] += result.usage.get("cached_tokens", 0)
+            row["reasoning_tokens"] += result.usage.get("reasoning_tokens", 0)
             row["model_seconds"] += seconds
             self.values["calls"] += 1
             kind = {"live": "live_calls", "cache": "cached_calls", "fake": "fake_calls"}[result.source]
@@ -269,7 +278,7 @@ class ReplayProvider:
         self.cache, self.deployment = cache, deployment
 
     def complete(self, request):
-        entry = self.cache.get(cache_key(self.deployment, request))
+        entry = self.cache.get(cache_key(self.deployment, request, effort_variant()))
         if entry is None:
             raise ModelMiss(f"replay mode has no cached answer for ({request.artifact_id}, {request.pass_name}, "
                             f"{request.index}); nothing was sent")

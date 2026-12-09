@@ -48,7 +48,9 @@ def apply_authority(entities, excluded_units, index):
         if not any(c["evidence"] for cs in entity["claims"].values() for c in cs):
             del entities[entity["id"]]      # only placeholders (missing claims) remain: nothing of it is in an included source
     # Text under an excluded status is listed too, whether or not a claim was taken from it: the reader must see what was left out.
-    listed = {d["unit_id"] for d in dropped}
+    # A claim's quote may be a few words of the unit, so the unit's whole text is listed unless a claim already quotes all of it.
+    listed = {d["unit_id"] for d in dropped
+              if index.units.get(d["unit_id"]) and " ".join(d["quote"].split()) == " ".join(index.units[d["unit_id"]]["text"].split())}
     for unit_id in sorted(excluded_units - listed):
         unit = index.units.get(unit_id)
         if unit is None or unit["kind"] == "heading" or unit["origin"] not in ("body", "table_cell", "text_box"):
@@ -166,6 +168,9 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     sources = [{"artifact_id": i["artifact_id"], "filename": i["filename"], "logical_name": i["logical_name"],
                 "revision": i["revision"], "role": i["role"], "status": file_status.get(i["artifact_id"], "parsed")}
                for i in latest]
+    suggestions = [dict(s, entities=list(dict.fromkeys(moved.get(e, e) for e in s["entities"]))) for s in suggestions]
+    suggestions = [s for s in suggestions if all(e in entities for e in s["entities"]) and
+                   (len(s["entities"]) > 1 or s["kind"] != "possibly_same")]    # an entity removed later takes its suggestion with it
     suggestion_rows = [{"id": ids.stable_id("m", *s["entities"], s["kind"]), "kind": s["kind"], "entities": s["entities"],
                         "reason": s["reason"], "review": ids.review()} for s in suggestions]
     rel_rows = sorted(all_relationships.values(), key=lambda r: r["id"])
@@ -206,15 +211,17 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
 def efficiency(usage, ledgers, seconds):
     """Calls, tokens, output-to-input ratio, time and tokens per 1,000 document characters, per run and per document.
     Tokens are those each answer cost when the model produced it, so live and replay runs of the same answers agree."""
-    def block(calls, tin, tout, cached, chars):
+    def block(calls, tin, tout, cached, reasoning, chars):
         return {"calls": calls, "input_tokens": tin, "output_tokens": tout, "cached_input_tokens": cached,
+                "reasoning_tokens": reasoning,
                 "output_to_input": round(tout / tin, 3) if tin else None,
                 "tokens_per_1k_chars": round((tin + tout) * 1000 / chars, 1) if chars else None, "characters": chars}
     names = {l["artifact"]["artifact_id"]: l["artifact"]["filename"] for l in ledgers if l}
     chars = {l["artifact"]["artifact_id"]: sum(len(u.get("text", "")) for u in l["units"]) for l in ledgers if l}
     rows = []
     for aid, row in sorted(usage.by_artifact.items(), key=lambda kv: names.get(kv[0], "~" + kv[0])):
-        item = block(row["calls"], row["input_tokens"], row["output_tokens"], row["cached_input_tokens"], chars.get(aid, 0))
+        item = block(row["calls"], row["input_tokens"], row["output_tokens"], row["cached_input_tokens"],
+                     row.get("reasoning_tokens", 0), chars.get(aid, 0))
         rows.append({"file": names.get(aid, "(whole application)"), **item, "model_seconds": round(row["model_seconds"], 1)})
-    total = [sum(r[k] for r in usage.by_artifact.values()) for k in ("calls", "input_tokens", "output_tokens", "cached_input_tokens")]
+    total = [sum(r[k] for r in usage.by_artifact.values()) for k in ("calls", "input_tokens", "output_tokens", "cached_input_tokens", "reasoning_tokens")]
     return {**block(*total, sum(chars.values())), "seconds": round(seconds, 1), "documents": rows}
