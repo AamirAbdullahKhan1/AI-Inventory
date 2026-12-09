@@ -1,0 +1,305 @@
+"""Admission rules and taxonomy, applied after all documents are merged and before conflicts and gaps.
+
+- Requirement: needs an authored ID, a modal word found by rule, or a priority cell. A line under a goals, objectives, success or
+  background heading without an ID becomes a `summary_fact`. A labelled rule ("Rule 1:", "BR-01", "LR-1:") becomes a business rule.
+- Data entity: a named kind of record with at least one stated property; a name whose head word is generic never qualifies.
+- Feature: only from a feature, epic or capability table or list, or under a capability heading.
+- Actor: a team named only as an owner is an owner, not an actor.
+- Integration: a name also listed as a component is the component.
+- connects_to: only from a diagram connector.
+- One name, one type: entities of different types with the same name (or alias) become one, by precedence; a `type_conflict`
+  review item records the decision.
+- Aliases: glossary lines ("ABBR = Full Name", a two-column glossary row) and "called X in older documents" record an alias;
+  an entity named by the alias joins the full-name entity.
+Nothing here names a term from any test pack.
+"""
+import re
+
+from ..core import ids
+from ..core.vocab import FIELDS
+from ..extract import cues, verify
+
+GOAL_HEADING = re.compile(r"\b(?:goals?|objectives?|success (?:measures?|criteria|metrics)|kpis?|background|vision|benefits?|"
+                          r"problem statement|outcomes?|business case|aims?|why\b)", re.I)
+RULE_HEADING = re.compile(r"\brules?\b|\bpolic(?:y|ies)\b", re.I)
+RULE_LABEL = re.compile(r"^\W*(?:(?:business\s+)?rule\s*\d+[a-z]?|[A-Z]{0,3}R-?\d+)\s*[:.)\-–]\s*", re.I)
+USER_STORY = re.compile(r"^\W*as an?\s+[^,]{2,60},\s*I\s+(?:want|need|would like)\b", re.I)
+FEATURE_WORDS = re.compile(r"\b(?:features?|epics?|capabilit(?:y|ies))\b", re.I)
+GENERIC_HEAD = {"data", "information", "info", "details", "detail", "content", "contents", "item", "items", "thing", "things",
+                "record", "records", "file", "files", "document", "documents", "stuff"}
+DATA_PROPERTIES = ("attributes", "classification", "retention", "stores")
+TEAM_WORDS = re.compile(r"\b(?:team|office|board|department|committee|group|function|unit|squad|guild|council)\b", re.I)
+GLOSSARY = re.compile(r"^\W*(?P<short>[A-Z][A-Z0-9&]{1,7})\s*(?:=|:|–|—|\bmeans\b|\bstands for\b)\s*(?P<full>[A-Z][\w&/'’ -]{2,80}?)\s*\.?\s*$")
+FORMERLY = re.compile(r"\b(?:called|named|known as|referred to as)\s+(?:the\s+)?[\"“']?(?P<alias>[A-Z][\w&-]*(?:\s+[A-Z][\w&-]*){0,5})[\"”']?"
+                      r"\s+in\s+(?:older|earlier|previous|old)\s+(?:documents?|versions?|releases?)|"
+                      r"\b(?:formerly|previously)\s+(?:called\s+|named\s+|known as\s+)?(?:the\s+)?[\"“']?(?P<alias2>[A-Z][\w&-]*(?:\s+[A-Z][\w&-]*){0,5})[\"”']?")
+TYPE_PRECEDENCE = ("ai_component", "integration", "data_store", "component", "api", "actor", "data_entity", "workflow", "feature")
+NAMED_TYPES = tuple(FIELDS)
+
+
+class Context:
+    def __init__(self, application, entities, relationships, suggestions, index):
+        self.application, self.entities, self.relationships, self.suggestions, self.index = \
+            application, entities, relationships, suggestions, index
+        self.rejected, self.notes = [], []
+        self.moved = {}               # dropped entity id -> the entity id it joined (None when rejected)
+
+    def unit_of(self, entity, field="name"):
+        for claim in entity["claims"].get(field, []) or entity["claims"].get("text", []):
+            for point in claim["evidence"]:
+                if point.get("unit_id") in self.index.units:
+                    return self.index.units[point["unit_id"]]
+        return None
+
+    def headings(self, unit):
+        return self.index.blocks[unit["block_id"]].get("heading_path") or [] if unit else []
+
+    def reject(self, entity, reason):
+        unit = self.unit_of(entity)
+        self.rejected.append({"artifact_id": self.index.artifact_of(unit["id"]) if unit else (entity["sources"] or [None])[0],
+                              "proposal": {"type": entity["type"], "name": entity["name"]}, "reason": reason,
+                              "source_unit": unit["id"] if unit else None})
+        self.drop(entity)
+
+    def drop(self, entity, into=None):
+        """Remove an entity; relationships move to `into` (or are dropped with it)."""
+        self.entities.pop(entity["id"], None)
+        self.moved[entity["id"]] = into["id"] if into else None
+        for old, new in list(self.moved.items()):
+            if new == entity["id"]:
+                self.moved[old] = into["id"] if into else None
+        for key, rel in list(self.relationships.items()):
+            if entity["id"] not in (rel["from"], rel["to"]):
+                continue
+            del self.relationships[key]
+            if into is None:
+                continue
+            rel = dict(rel, **{end: into["id"] for end in ("from", "to") if rel[end] == entity["id"]})
+            if rel["from"] == rel["to"]:
+                continue
+            rel["id"] = ids.stable_id("r", rel["from"], rel["relation"], rel["to"])
+            kept = self.relationships.setdefault(rel["id"], rel)
+            if kept is not rel:
+                kept["evidence"] = kept["evidence"] + [p for p in rel["evidence"] if p not in kept["evidence"]]
+                kept["sources"] = sorted(set(kept["sources"]) | set(rel["sources"]))
+                if kept["status"] != "stated" and rel["status"] == "stated":
+                    kept.update(status="stated", check=rel["check"])
+        self.suggestions[:] = [s for s in self.suggestions if entity["id"] not in s["entities"]]
+
+    def absorb(self, winner, loser, reason):
+        allowed = set(FIELDS.get(winner["type"], ())) | {"name", "authored_id", "type"}
+        for field, claims in loser["claims"].items():
+            if field in allowed:
+                for claim in claims:
+                    ids.add_claim(winner, field, claim)
+        winner["aliases"] = sorted((set(winner["aliases"]) | set(loser["aliases"]) |
+                                    ({loser["name"]} if ids.normalise(loser["name"]) != ids.normalise(winner["name"]) else set()))
+                                   - {winner["name"]})
+        winner["sources"] = sorted(set(winner["sources"]) | set(loser["sources"]))
+        winner["authored_id"] = winner.get("authored_id") or loser.get("authored_id")
+        winner["merge"] = {"reason": reason, "matched_key": ids.normalise(loser["name"])}
+        self.drop(loser, into=winner)
+
+
+def new_entity(ctx, entity_type, name, source, text_claim, display=None):
+    entity = ids.new_entity(ctx.application, entity_type, name, display_name=display)
+    entity["sources"] = list(source["sources"])
+    ids.add_claim(entity, "text", text_claim)
+    ctx.entities[entity["id"]] = entity
+    return entity
+
+
+def requirements(ctx):
+    for entity in [e for e in ctx.entities.values() if e["type"] == "requirement"]:
+        text_claim = (entity["claims"].get("text") or [None])[0]
+        unit = ctx.unit_of(entity, "text")
+        if text_claim is None or unit is None:
+            continue
+        text = text_claim["value"]
+        headings = " / ".join(ctx.headings(unit))
+        label = RULE_LABEL.match(text)
+        authored = entity.get("authored_id") or ""
+        if label or (RULE_HEADING.search(headings) and re.match(r"[A-Z]{0,3}R-?\d", authored)):
+            body = text[label.end():] if label else text
+            rule = new_entity(ctx, "business_rule", entity.get("authored_id") or " ".join(text.split()), entity, text_claim,
+                              display=None if entity.get("authored_id") else " ".join(text.split())[:60])
+            rule["authored_id"] = entity.get("authored_id")
+            parts = cues.business_rule(body)
+            if parts:
+                for field, value in zip(("condition", "outcome"), parts):
+                    ev = verify.unit_evidence(ctx.index, unit, value)
+                    if ev:
+                        ids.add_claim(rule, field, ids.stated(value, ev, "rule"))
+            if "condition" not in rule["claims"]:
+                ids.add_claim(rule, "condition", ids.missing(f"{unit['id']} is a labelled rule without if/when wording to split"))
+            ctx.notes.append(f"requirement '{entity['name'][:40]}' is a labelled business rule")
+            ctx.drop(entity)
+            continue
+        if GOAL_HEADING.search(headings) and not entity.get("authored_id"):
+            new_entity(ctx, "summary_fact", " ".join(text.split()), entity, text_claim, display=" ".join(text.split())[:60])
+            ctx.drop(entity)
+            continue
+        modal = any(c["status"] == "stated" for c in entity["claims"].get("modality", []))
+        if not (entity.get("authored_id") or modal or USER_STORY.match(text)):
+            ctx.reject(entity, "not a requirement: no authored ID, modal word or priority")
+
+
+RULE_LINE = re.compile(r"^\W*(?:business\s+)?rule\s*\d+[a-z]?\s*[:.)\-–]\s*(?P<body>.{8,})$", re.I | re.S)
+LABELLED = re.compile(r"^\W*(?P<id>[A-Z]{1,3}R?-\d+[a-z]?)\s*[:.)\-–]\s*(?P<body>.{8,})$", re.S)
+
+
+def labelled_rules(ctx, ledgers):
+    """'Rule 1: ...' anywhere, or 'BR-01: ...' under a rules heading, is a business rule even if no proposal named it."""
+    have = {verify.squash(c["value"]) for e in ctx.entities.values() if e["type"] == "business_rule"
+            for c in e["claims"].get("text", [])}
+    for ledger in ledgers:
+        for unit in ledger["units"]:
+            if unit.get("row") is not None or unit.get("origin") not in (None, "body", "text_box", "list_item"):
+                continue
+            text = unit["text"].strip()
+            match = RULE_LINE.match(text)
+            labelled = LABELLED.match(text) if not match and RULE_HEADING.search(" / ".join(ctx.headings(unit))) else None
+            if not (match or labelled) or verify.squash(text) in have:
+                continue
+            authored = labelled["id"] if labelled else None
+            ev = verify.unit_evidence(ctx.index, unit)
+            rule = ids.new_entity(ctx.application, "business_rule", authored or " ".join(text.split()), authored_id=authored,
+                                  display_name=None if authored else " ".join(text.split())[:60])
+            if rule["id"] in ctx.entities:
+                continue
+            rule["sources"] = [ledger["artifact"]["artifact_id"]]
+            ids.add_claim(rule, "text", ids.stated(text, ev, "parser"))
+            parts = cues.business_rule((match or labelled)["body"])
+            for field, value in zip(("condition", "outcome"), parts or ()):
+                found = verify.unit_evidence(ctx.index, unit, value)
+                if found:
+                    ids.add_claim(rule, field, ids.stated(value, found, "rule"))
+            if "condition" not in rule["claims"]:
+                ids.add_claim(rule, "condition", ids.missing(f"{unit['id']} is a labelled rule without if/when wording to split"))
+            ctx.entities[rule["id"]] = rule
+            have.add(verify.squash(text))
+
+
+def data_entities(ctx):
+    for entity in [e for e in ctx.entities.values() if e["type"] == "data_entity"]:
+        words = ids.normalise(entity["name"]).split()
+        if not words or words[-1] in GENERIC_HEAD or (len(words) == 1 and words[0] in GENERIC_HEAD):
+            ctx.reject(entity, "data entity has a generic name")
+        elif not any(c["status"] in ("stated", "inferred") for f in DATA_PROPERTIES for c in entity["claims"].get(f, [])):
+            ctx.reject(entity, "data entity has no stated property (fields, classification, retention or store)")
+
+
+def features(ctx):
+    for entity in [e for e in ctx.entities.values() if e["type"] == "feature"]:
+        unit = ctx.unit_of(entity)
+        if unit is None:
+            ctx.reject(entity, "feature is a grouping, not named in a feature, epic or capability list")
+            continue
+        block = ctx.index.blocks[unit["block_id"]]
+        context = " / ".join(ctx.headings(unit))
+        if block.get("kind") == "table":
+            header = block["metadata"].get("header_rows") or [0]
+            context += " / " + " ".join(u["text"] for u in ctx.index.units.values()
+                                        if u["block_id"] == block["id"] and u.get("row") in header)
+        if not FEATURE_WORDS.search(context):
+            ctx.reject(entity, "feature is not named in a feature, epic or capability table, list or heading")
+
+
+def actors(ctx):
+    owners = {ids.normalise(c["value"]) for e in ctx.entities.values() for c in e["claims"].get("owner", [])
+              if c["status"] == "stated" and isinstance(c["value"], str)}
+    for entity in [e for e in ctx.entities.values() if e["type"] == "actor"]:
+        if ids.normalise(entity["name"]) in owners and TEAM_WORDS.search(entity["name"]):
+            ctx.reject(entity, "a team named as an owner is an owner, not an actor")
+
+
+def connects_to(ctx):
+    for key, rel in list(ctx.relationships.items()):
+        if rel["relation"] == "connects_to" and not any(p.get("type") == "diagram" for p in rel["evidence"]):
+            ctx.relationships.pop(key)
+            ctx.rejected.append({"artifact_id": (rel["sources"] or [None])[0], "proposal": {"from_id": rel["from"], "relation": rel["relation"],
+                                 "to_id": rel["to"]}, "reason": "connects_to comes only from a diagram connector",
+                                 "source_unit": rel["evidence"][0].get("unit_id") if rel["evidence"] else None})
+
+
+def table_typed(entity):
+    return any("inventory table" in (c.get("note") or "") for c in entity["claims"].get("name", []))
+
+
+def one_type(ctx):
+    """Same name (or alias) under different types: keep one. Precedence: a type stated by an inventory table, a type a diagram
+    shape states, the type found in more documents, then TYPE_PRECEDENCE."""
+    groups = {}
+    for entity in ctx.entities.values():
+        if entity["type"] in NAMED_TYPES and entity["type"] not in ("feature", "workflow"):
+            groups.setdefault(ids.normalise(entity["name"]), []).append(entity)
+    for key, group in groups.items():
+        types = {e["type"] for e in group}
+        if len(types) < 2:
+            continue
+        # an inventory table states the type; when two tables disagree, the more specific register (AI before data store
+        # before component) wins, since a systems list also names the AI parts it runs
+        ranked = sorted(group, key=lambda e: (not table_typed(e), TYPE_PRECEDENCE.index(e["type"]) if table_typed(e) and e["type"] in TYPE_PRECEDENCE else 99,
+                                              not e["claims"].get("type"), -len(e["sources"]),
+                                              TYPE_PRECEDENCE.index(e["type"]) if e["type"] in TYPE_PRECEDENCE else 99))
+        winner = ranked[0]
+        if winner["type"] == "integration" and any(e["type"] == "component" and (table_typed(e) or not table_typed(winner)) for e in group):
+            winner = next(e for e in ranked if e["type"] == "component")      # listed as a component: inside the boundary
+        losers = [e for e in group if e is not winner]
+        why = ("an inventory table lists it as " + winner["type"]) if table_typed(winner) else \
+              (f"it is listed as a component" if winner["type"] == "component" else f"precedence chose {winner['type']}")
+        for loser in losers:
+            ctx.absorb(winner, loser, f"one name, one type: also found as {loser['type']}")
+        ctx.suggestions.append({"kind": "type_conflict", "entities": [winner["id"]],
+                                "reason": f"'{winner['name']}' was found as {', '.join(sorted(types))}; kept as {winner['type']} because {why}"})
+
+
+def aliases(ctx, ledgers):
+    by_name = {}
+    for entity in ctx.entities.values():
+        if entity["type"] in NAMED_TYPES:
+            by_name.setdefault(ids.normalise(entity["name"]), entity)
+    pairs = []
+    for ledger in ledgers:
+        rows = {}
+        for unit in ledger["units"]:
+            if unit.get("row") is not None:
+                rows.setdefault((unit["block_id"], unit["row"]), {})[unit.get("column") or 0] = unit
+                continue
+            match = GLOSSARY.match(unit["text"])
+            if match:
+                pairs.append((match["short"], match["full"], unit))
+            for found in FORMERLY.finditer(unit["text"]):
+                alias = found["alias"] or found["alias2"]
+                before = unit["text"][:found.start()]
+                subject = [e for e in by_name.values() if verify.locate_name({**unit, "text": before}, e["name"])]
+                if len(subject) == 1 and alias:
+                    pairs.append((alias.strip(), subject[0]["name"], unit))
+        for cells in rows.values():
+            if len(cells) == 2 and 0 in cells and 1 in cells:
+                short, full = cells[0]["text"].strip(), cells[1]["text"].strip()
+                if re.fullmatch(r"[A-Z][A-Z0-9&]{1,7}", short) and re.match(r"[A-Z]", full) and len(full.split()) >= 2:
+                    pairs.append((short, full.rstrip("."), cells[0]))
+    for short, full, unit in pairs:
+        target = by_name.get(ids.normalise(full))
+        if target is None or target["id"] not in ctx.entities:
+            continue
+        if short not in target["aliases"] and ids.normalise(short) != ids.normalise(target["name"]):
+            target["aliases"] = sorted(set(target["aliases"]) | {short})
+        other = by_name.get(ids.normalise(short))
+        if other is not None and other is not target and other["id"] in ctx.entities:
+            ctx.absorb(target, other, f"alias defined in {unit['id']}")
+
+
+def apply(application, entities, relationships, suggestions, index, ledgers):
+    """Mutates entities, relationships and suggestions. Returns (rejected rows, notes, moved ids)."""
+    ctx = Context(application, entities, relationships, suggestions, index)
+    aliases(ctx, ledgers)
+    one_type(ctx)
+    requirements(ctx)
+    labelled_rules(ctx, ledgers)
+    data_entities(ctx)
+    features(ctx)
+    actors(ctx)
+    connects_to(ctx)
+    return ctx.rejected, ctx.notes, ctx.moved

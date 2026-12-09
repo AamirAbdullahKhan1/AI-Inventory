@@ -5,7 +5,7 @@ from ..extract import verify
 from .vocab import SCHEMA_VERSION, SECTION_OF
 
 SECTION_ORDER = ("requirements", "business_rules", "features", "workflows", "actors", "components", "ai_components",
-                 "ai_absences", "data_stores", "data_entities", "integrations", "apis", "open_decisions")
+                 "ai_absences", "data_stores", "data_entities", "integrations", "apis", "open_decisions", "summary_facts")
 
 
 def claim_key(entity_id, field, item):

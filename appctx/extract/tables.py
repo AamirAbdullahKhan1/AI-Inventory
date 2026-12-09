@@ -295,8 +295,8 @@ class Reader:
             return
         name = index.blocks[unit["block_id"]]["original_text"][span[0]:span[1]]
         entity = retype(doc, ids.new_entity(doc.application, entity_type, name))
-        if "name" not in entity["claims"]:
-            ids.add_claim(entity, "name", ids.stated(name, verify.evidence(index, unit, *span), "rule", note="from an inventory table"))
+        named = ids.add_claim(entity, "name", ids.stated(name, verify.evidence(index, unit, *span), "rule", note="from an inventory table"))
+        named.setdefault("note", "from an inventory table")      # the model may have proposed the same span first
         entity.setdefault("_name_unit", unit["id"])
         if not entity["sources"]:
             entity["sources"] = [doc.aid]

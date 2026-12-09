@@ -32,7 +32,8 @@ ITEM_KINDS = ("field", "requirement", "business_rule", "acceptance_criterion", "
 SECTION_OF = {"component": "components", "data_store": "data_stores", "data_entity": "data_entities",
               "integration": "integrations", "api": "apis", "actor": "actors", "ai_component": "ai_components",
               "feature": "features", "workflow": "workflows", "requirement": "requirements",
-              "business_rule": "business_rules", "ai_absence": "ai_absences", "open_decision": "open_decisions"}
+              "business_rule": "business_rules", "ai_absence": "ai_absences", "open_decision": "open_decisions",
+              "summary_fact": "summary_facts"}
 STORED_TYPES = tuple(SECTION_OF)
 
 # Names that never merge across documents on the name alone.

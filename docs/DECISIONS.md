@@ -37,6 +37,13 @@ and the metric from a target cell; inventory tables (also transposed) create ent
 `stated` claims; "-", TBD, n/a, "planned ..." and blank cells give `missing` claims; evidence is the cell with exact offsets. The model
 pass adds no second claim for a field a table row already gave. Replay: Case 2 requirement fields modality 11/21 -> 21/21,
 kind 5/7 -> 7/7, metric 0/3 -> 3/3; Case 1 and ParcelPoint unchanged; selfcheck 0 failures.
+Slice 2 done: admission rules and taxonomy (`appctx/resolve/admission.py`), applied after merging and before conflicts and gaps.
+Requirements need an ID, a modal word, a priority cell or user-story form; goal and background lines become `summary_facts` (new
+export section); labelled rules ("Rule 1:", "BR-01" under a rules heading) are business rules even when no proposal named them; data
+entities need a non-generic name and a stated property; features only from feature/epic/capability tables, lists or headings; a team
+named as an owner is not an actor; connects_to only from diagram connectors; one name, one type (an inventory table's type wins, the
+more specific register first; a component is never also an integration) with a `type_conflict` review item; glossary and "called X in
+older documents" aliases. Replay: Case 1 recall 0.957, precision 0.68 -> 0.80; Case 2 recall 0.947 -> 0.969, precision 0.70 -> 0.83.
 
 **Next:** M6 (taxonomy, admission rules, one entity one type, the ten-section `report` view). Case 2 runs live only when the user says so.
 

@@ -22,6 +22,7 @@
     "components",
     "ai_components",
     "ai_absences",
+    "summary_facts",
     "data_stores",
     "data_entities",
     "integrations",
@@ -310,6 +311,12 @@
       }
     },
     "ai_absences": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "summary_facts": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/entity"
