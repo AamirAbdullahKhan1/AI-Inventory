@@ -1,4 +1,4 @@
-# Application Context Platform
+# Application Context Platform -
 
 Give it the design documents of one application (BRD, PRD, FRD, NFR, HLD, LLD, with or without diagrams). It produces one JSON
 **Application Context** that other tools can query:
