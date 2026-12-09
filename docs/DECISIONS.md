@@ -17,6 +17,11 @@ compressed), `doc_vs_diagram` conflicts and diagram-only components, source auth
 **v2 in progress (plan: `docs/PLATFORM-V2-PLAN.md`).** M5 slice 1 done: phases, `config/phases.json`, content-based document-type
 classifier with user correction, the four-step wizard (phase, checklist, upload and confirm types, coverage preview), phase and types
 recorded on each run and in the export. Still open for M5: the Case 2 live baseline (only when the user says go).
+Use case 1, step 1 done (UI redesign): three screens with hash routing (Applications cards, New analysis stepper with one step at a time,
+Results with left navigation); developer controls (mode, limits, keep prompts) behind a collapsed Advanced disclosure, open by default
+only with `serve --dev`; review controls only when the Review mode switch is on, reviewer name asked once per browser session; plain
+labels (Stated in documents / Inferred (rule shown) / Not stated, passages, facts) with one legend behind "?"; run progress by stage
+from run events (stage events added; they are not in the export). Replay output and eval unchanged.
 
 **Next:** M6 (taxonomy, admission rules, one entity one type, the ten-section `report` view). Case 2 runs live only when the user says so.
 
@@ -24,7 +29,7 @@ recorded on each run and in the export. Still open for M5: the Case 2 live basel
 - The fixtures, answer key and fake replies were written by the same agent that wrote the extractor. Fake-mode results prove the
   pipeline works as designed; they say nothing about real-world accuracy.
 - No live model call has been made, so `live.py` (Azure transport, retries, truncation handling) is untested against a real service.
-- The UI was exercised in the in-app browser only (all tabs rendered, review dialog, Mermaid render, source highlighting); no screen-reader pass.
+- The UI was exercised in the in-app browser only (1280 and 1024 px, keyboard-only wizard and quote, no console errors); no screen-reader pass.
 - `style-src 'unsafe-inline'` is allowed in the CSP because Mermaid injects a `<style>` element into its SVG.
 - Mermaid element clicks on the drawn SVG are not wired; the "Elements" list under each diagram provides the click-through to quotes.
 

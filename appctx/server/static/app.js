@@ -5,9 +5,8 @@
 const AI_FIELDS = ["kind", "purpose", "model_or_provider", "hosting_or_region", "inputs", "data_sources", "outputs", "permitted_data",
   "data_classification", "permitted_actions", "prohibitions", "autonomy", "human_approval", "user_exposure", "failure_behaviour",
   "safeguards", "logging_and_monitoring", "owner", "undecided"];
-const TABS = [["summary", "Summary"], ["ai", "AI components"], ["features", "Features and requirements"], ["arch", "Architecture"],
-  ["issues", "Conflicts and gaps"], ["rejected", "Rejected"], ["sources", "Sources"], ["json", "JSON"]];
-const state = { app: null, doc: null, tab: "summary", highlight: null, reviewer: "", phase: "design", config: null, apps: [], preview: null };
+const state = { app: null, doc: null, tab: "overview", highlight: null, phase: "design", config: null, apps: [], dev: false,
+  reviewMode: sessionStorage.getItem("reviewMode") === "1" };
 
 const $ = (id) => document.getElementById(id);
 
@@ -25,7 +24,12 @@ function el(tag, attrs, ...kids) {
   return node;
 }
 const fill = (node, ...kids) => { node.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false)); return node; };
-const badge = (text, cls) => el("span", { class: "badge " + (cls || text) }, String(text).replace(/_/g, " "));
+// Plain words for the status vocabulary; the colour class stays the technical name.
+const PLAIN = { stated: "Stated in documents", inferred: "Inferred (rule shown)", missing: "Not stated", unverified: "Unverified", rejected: "Rejected",
+  pass: "Checked", accepted: "Confirmed", confirmed: "Confirmed", edited: "Edited", human: "Confirmed by a person" };
+const put = (node, ...kids) => { node.append(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false)); return node; };
+const badge = (text, cls, raw) => el("span", { class: "badge " + (cls || text) }, raw ? String(text) : (PLAIN[text] || String(text).replace(/_/g, " ")));
+const reviewerName = () => sessionStorage.getItem("reviewer") || "";
 
 async function api(method, path, body, raw) {
   const options = { method, headers: {} };
@@ -37,207 +41,304 @@ async function api(method, path, body, raw) {
 }
 const enc = encodeURIComponent;
 
-// ---------- setup: phase wizard ----------
-async function loadApps() {
+// ---------- routing: three screens ----------
+const SCREENS = ["apps", "new", "results"];
+function show_screen(name) {
+  for (const s of SCREENS) $("screen-" + s).hidden = s !== name;
+}
+async function route() {
+  const hash = location.hash.replace(/^#\/?/, "");
+  const [head, ...rest] = hash.split("/").map((p) => decodeURIComponent(p));
+  try {
+    if (head === "new") { show_screen("new"); await openWizard(rest[0] || null); }
+    else if (head === "app" && rest[0]) { show_screen("results"); await openResults(rest[0], rest[1] || "overview"); }
+    else { show_screen("apps"); await renderApps(); }
+  } catch (error) { $("main").append(el("p", { class: "notstated" }, error.message)); }
+  $("main").focus({ preventScroll: true });
+}
+const STATUS_WORDS = { complete: "Complete", needs_review: "Ready, needs review", partial: "Partly analysed", failed: "Failed",
+  processing: "Analysing…", null: "Not analysed yet" };
+
+// ---------- screen 1: applications ----------
+async function renderApps() {
   const rows = await api("GET", "applications");
   state.apps = rows;
-  const select = $("app-list");
-  fill(select, el("option", { value: "" }, "(choose)"), rows.map((r) => el("option", { value: r.name }, r.name + (r.status ? ` (${r.status})` : ""))));
-  if (state.app) select.value = state.app;
+  if (!state.config) state.config = await api("GET", "phases");
+  const phaseLabel = (p) => (state.config.phases[p] || {}).label || "Phase not chosen";
+  fill($("app-cards"), rows.length ? rows.map((r) => el("article", { class: "app-card" },
+    el("h2", null, r.name),
+    el("p", { class: "muted" }, phaseLabel(r.phase)),
+    el("p", null, badge(STATUS_WORDS[r.status] || r.status, r.status === "failed" ? "missing" : r.status ? "stated" : "muted", true),
+      r.last_run_at ? el("span", { class: "muted" }, " Last run " + r.last_run_at.replace("T", " ").slice(0, 16)) : null),
+    el("div", { class: "row" },
+      r.has_results ? el("a", { class: "button primary", href: `#/app/${enc(r.name)}` }, "Open results") : el("span", { class: "muted" }, "No results yet"),
+      el("a", { class: "button", href: `#/new/${enc(r.name)}` }, "New analysis"))))
+    : el("div", { class: "card" }, el("p", null, "No applications yet."), el("a", { class: "button primary", href: "#/new" }, "Start the first analysis")));
 }
-async function loadConfig() {
-  state.config = await api("GET", "phases");
-  fill($("phase-options"), Object.entries(state.config.phases).map(([key, spec]) =>
-    el("label", { class: "phase-option" },
-      el("input", { type: "radio", name: "phase", value: key, checked: key === state.phase, onchange: () => choosePhase(key) }),
-      el("strong", null, spec.label), el("span", null, spec.description))));
-}
-function setPhaseRadio() {
-  document.querySelectorAll("input[name=phase]").forEach((r) => { r.checked = r.value === state.phase; });
-}
-async function choosePhase(phase) {
-  state.phase = phase;
-  if (state.app && state.apps.some((a) => a.name === state.app)) {
-    try { state.preview = await api("POST", "phase", { application: state.app, phase }); } catch (error) { $("run-status").textContent = error.message; }
-  } else state.preview = null;
-  renderWizard();
-}
-async function useApp(name) {
-  state.app = name;
-  $("app-name").value = name;
-  const row = state.apps.find((a) => a.name === name);
-  state.phase = (row && row.phase) || "design";
-  setPhaseRadio();
-  await loadResults();
-  await refreshPreview();
-}
-async function refreshPreview() {
-  state.preview = null;
-  if (state.app && state.apps.some((a) => a.name === state.app)) {
-    state.preview = await api("GET", `applications/${enc(state.app)}/preview?phase=${enc(state.phase)}`).catch(() => null);
+
+// ---------- screen 2: the four-step wizard ----------
+const STEPS = ["Phase", "Documents", "Check", "Analyse"];
+const wiz = { step: 0, name: "", phase: null, preview: null, running: false, mode: "live", estimate: null, limits: null };
+async function openWizard(name) {
+  if (!state.config) state.config = await api("GET", "phases");
+  if (!state.apps.length) state.apps = await api("GET", "applications");
+  if (name !== wiz.name || !wiz.started) {
+    const row = state.apps.find((a) => a.name === name);
+    Object.assign(wiz, { step: 0, name: name || "", phase: (row && row.phase) || null, preview: null, running: false, started: true, estimate: null });
+    if (row) await refreshWizardPreview();
   }
-  renderWizard();
+  renderStep();
 }
-// The checklist and the section preview come from the server; before any upload they are drawn from the configuration alone.
-function renderWizard() {
-  const config = state.config;
-  if (!config) return;
-  const p = state.preview;
-  const spec = config.phases[state.phase];
-  const groupRow = (group, required) => {
-    const present = p ? (required ? p.required : p.recommended).find((r) => r.any_of.join() === group.any_of.join()) : null;
-    const ok = present && present.present;
-    return el("div", { class: "check-row" },
-      badge(ok ? "ok" : !p ? (required ? "needed" : "optional") : required ? "MISSING" : "optional", ok ? "ok" : required && p ? "MISSING" : "muted"), " ",
-      el("strong", null, group.any_of.map((c) => config.doc_types[c]).join(" or ")),
-      el("span", { class: "why" }, group.reason + (ok ? ` (from ${present.satisfied_by.join(", ")})` : "")));
-  };
-  fill($("checklist"),
-    el("div", null, el("h3", null, "Required"), spec.required.map((g) => groupRow(g, true))),
-    el("div", null, el("h3", null, "Recommended"), spec.recommended.map((g) => groupRow(g, false))));
-  renderFileTable();
-  const sections = p ? p.sections : config.sections.map((s) => ({ ...s, status: s.fed_by.length ? "not_covered" : "always",
-    message: s.fed_by.length ? "Upload documents to see what feeds this section." : "Always produced from what was read." }));
-  fill($("coverage-preview"), el("table", null,
-    el("thead", null, el("tr", null, el("th", null, "Output section"), el("th", null, "Expected coverage"), el("th", null, "Why"))),
-    el("tbody", null, sections.map((s) => el("tr", null, el("td", null, s.label), el("td", null, badge(s.status)), el("td", null, s.message))))));
-  const notes = p ? [...p.warnings, ...p.to_confirm] : [];
-  fill($("phase-warnings"), notes.length ? el("div", { class: "warn" }, el("ul", null, notes.map((n) => el("li", null, n)))) : null);
+function appExists() { return state.apps.some((a) => a.name === wiz.name); }
+async function refreshWizardPreview() {
+  wiz.preview = appExists() ? await api("GET", `applications/${enc(wiz.name)}/preview?phase=${enc(wiz.phase || "design")}`).catch(() => null) : null;
 }
-function renderFileTable() {
-  const p = state.preview;
-  if (!p || !p.files.length) { fill($("file-table"), el("p", { class: "muted" }, "No files uploaded yet.")); return; }
-  const cov = {};
-  for (const c of (state.doc ? state.doc.coverage : [])) cov[c.artifact_id] = c;
-  const types = state.config.doc_types;
-  fill($("file-table"), el("table", null,
-    el("thead", null, el("tr", null, el("th", null, "File"), el("th", null, "Document type"), el("th", null, "How it was decided"), el("th", null, "Last run"))),
-    el("tbody", null, p.files.map((f) => {
-      const select = el("select", { "aria-label": `Document type of ${f.filename}` },
-        Object.entries(types).map(([code, label]) => el("option", { value: code, selected: code === f.doc_type }, label)));
-      select.addEventListener("change", () => setType(f, select.value));
-      const how = f.type_source === "user"
-        ? el("div", null, badge("confirmed"), ` by ${f.chosen_by || "user"}`)
-        : el("div", null, badge(f.confidence + " confidence", f.confidence),
-          f.needs_confirmation ? el("button", { type: "button", class: "small", onclick: () => setType(f, f.doc_type) }, "Confirm") : null,
-          el("details", null, el("summary", null, "Why"), el("ul", null, f.reasons.map((r) => el("li", null, `${r.signal}: ${r.text}`)))));
-      const c = cov[f.artifact_id];
-      return el("tr", null,
-        el("td", null, el("strong", null, f.filename), " ", badge("revision " + f.revision, "muted")),
-        el("td", null, select, f.also_covers.length ? el("div", { class: "muted" }, "also covers: " + f.also_covers.map((x) => types[x] || x).join(", ")) : null),
-        el("td", null, how),
-        el("td", { class: "muted" }, c ? `${c.units} units, ${c.units_with_a_record} with a record, ${c.units_unprocessed} unprocessed` : f.role === "diagram" ? "read as a diagram" : state.doc ? "not in the last run" : "not processed yet"));
-    }))));
+function renderStep() {
+  fill($("stepper"), STEPS.map((label, i) => el("li", { class: i === wiz.step ? "current" : i < wiz.step ? "done" : "", "aria-current": i === wiz.step ? "step" : null },
+    el("span", { class: "num" }, i < wiz.step ? "✓" : String(i + 1)), label)));
+  $("back").disabled = wiz.step === 0 || wiz.running;
+  $("next").hidden = wiz.step === STEPS.length - 1;
+  $("step-note").textContent = "";
+  const body = $("step-body");
+  fill(body, "");
+  [stepPhase, stepDocuments, stepCheck, stepAnalyse][wiz.step](body);
+  const first = body.querySelector("h2");
+  if (first) { first.setAttribute("tabindex", "-1"); first.focus({ preventScroll: false }); }
+}
+async function goNext() {
+  const note = $("step-note");
+  if (wiz.step === 0) {
+    wiz.name = wiz.name.trim();
+    if (!wiz.name) { note.textContent = "Give the application a name."; return; }
+    if (!wiz.phase) { note.textContent = "Choose a phase."; return; }
+    if (appExists()) await api("POST", "phase", { application: wiz.name, phase: wiz.phase }).catch(() => null);
+    await refreshWizardPreview();
+  }
+  if (wiz.step === 1 && !(wiz.preview && wiz.preview.files.length)) { note.textContent = "Add at least one document."; return; }
+  wiz.step = Math.min(wiz.step + 1, STEPS.length - 1);
+  renderStep();
+}
+function goBack() { if (wiz.step > 0 && !wiz.running) { wiz.step -= 1; renderStep(); } }
+
+function stepPhase(body) {
+  const name = el("input", { type: "text", id: "wiz-name", value: wiz.name, maxlength: 80, autocomplete: "off" });
+  name.addEventListener("input", () => { wiz.name = name.value; });
+  put(body, el("h2", null, "Which application, and which phase is it in?"),
+    el("label", { class: "field" }, "Application name", name),
+    el("fieldset", { class: "choice-cards" }, el("legend", null, "Phase"),
+      Object.entries(state.config.phases).map(([key, spec]) => el("label", { class: "choice" + (wiz.phase === key ? " chosen" : "") },
+        el("input", { type: "radio", name: "wiz-phase", value: key, checked: wiz.phase === key,
+          onchange: () => { wiz.phase = key; body.querySelectorAll(".choice").forEach((c) => c.classList.toggle("chosen", c.contains(document.activeElement) || c.querySelector("input").checked)); } }),
+        el("strong", null, spec.label), el("span", null, spec.description)))));
+}
+
+function stepDocuments(body) {
+  const input = el("input", { type: "file", id: "wiz-files", multiple: true, class: "visually-hidden", tabindex: "-1", "aria-hidden": "true",
+    accept: ".docx,.pdf,.md,.txt,.mmd,.drawio,.xml,.png,.jpg,.jpeg,.svg" });
+  const status = el("p", { class: "muted", role: "status" });
+  const zone = el("div", { class: "drop", tabindex: "0", role: "button", "aria-label": "Add documents: drop files here or press Enter to choose them" },
+    el("strong", null, "Drop documents here"), el("span", null, "or"), el("span", { class: "button" }, "Choose files"),
+    el("span", { class: "muted" }, "Word, PDF, Markdown, text, Mermaid or draw.io. Images are kept but not read."));
+  zone.addEventListener("click", () => input.click());
+  zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+  zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("over"); });
+  zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+  zone.addEventListener("drop", (e) => { e.preventDefault(); zone.classList.remove("over"); addFiles([...e.dataTransfer.files], status); });
+  input.addEventListener("change", () => addFiles([...input.files], status));
+  const p = wiz.preview, spec = state.config.phases[wiz.phase];
+  const groups = (list, from) => list.map((g, i) => {
+    const row = p ? from[i] : null, ok = row && row.present;
+    return el("li", { class: ok ? "have" : "" }, el("span", { class: "tick", "aria-label": ok ? "uploaded" : "not uploaded" }, ok ? "✓" : "○"),
+      el("span", null, el("strong", null, g.any_of.map((c) => state.config.doc_types[c]).join(" or ")), " ", el("span", { class: "muted" }, "– " + g.reason)));
+  });
+  const files = p ? p.files : [];
+  put(body, el("h2", null, "Add the documents you have"), zone, input, status,
+    files.length ? el("div", null, el("h3", null, `${files.length} file(s) added`), el("ul", { class: "plain" }, files.map((f) => el("li", null, f.filename)))) : null,
+    el("h3", null, "Needed for this phase"),
+    el("ul", { class: "needed" }, groups(spec.required, p ? p.required : [])),
+    el("details", null, el("summary", null, `Show ${spec.recommended.length} more that improve the result`),
+      el("ul", { class: "needed" }, groups(spec.recommended, p ? p.recommended : []))),
+    el("p", { class: "muted" }, "A missing document never blocks the analysis. The parts of the report that depend on it will say what is missing."));
+}
+async function addFiles(files, status) {
+  if (!files.length) return;
+  const notes = [];
+  for (const file of files) {
+    status.textContent = `Adding ${file.name}…`;
+    try {
+      const row = await api("POST", `upload?application=${enc(wiz.name)}&filename=${enc(file.name)}`, await file.arrayBuffer(), true);
+      notes.push(`${file.name}: ${row.new === false ? "already added" : "added"}`);
+    } catch (error) { notes.push(`${file.name}: ${error.message}`); }
+  }
+  state.apps = await api("GET", "applications");
+  await api("POST", "phase", { application: wiz.name, phase: wiz.phase }).catch(() => null);
+  await refreshWizardPreview();
+  renderStep();
+  $("step-note").textContent = notes.join("; ");
+}
+
+const DOT = { covered: ["good", "Enough documents feed this section"], thin: ["thin", "Only one document feeds this section"],
+  not_covered: ["none", "No document feeds this section yet"], always: ["good", "Always produced"] };
+function stepCheck(body) {
+  const p = wiz.preview, types = state.config.doc_types, spec = state.config.phases[wiz.phase];
+  const relevant = new Set([...spec.required, ...spec.recommended].flatMap((g) => g.any_of));
+  const rows = p.files.map((f) => {
+    const chooser = el("div", { class: "chooser", hidden: true });
+    const select = el("select", { "aria-label": `Document type of ${f.filename}` },
+      el("optgroup", { label: "Types for this phase" }, Object.entries(types).filter(([c]) => relevant.has(c)).map(([c, label]) => el("option", { value: c, selected: c === f.doc_type }, label))),
+      el("optgroup", { label: "Other types" }, Object.entries(types).filter(([c]) => !relevant.has(c)).map(([c, label]) => el("option", { value: c, selected: c === f.doc_type }, label))));
+    chooser.append(select, el("button", { type: "button", class: "small primary", onclick: () => setType(f, select.value) }, "Save"),
+      el("button", { type: "button", class: "small", onclick: () => { chooser.hidden = true; change.focus(); } }, "Cancel"));
+    chooser.addEventListener("keydown", (e) => { if (e.key === "Escape") { chooser.hidden = true; change.setAttribute("aria-expanded", "false"); change.focus(); } });
+    const change = el("button", { type: "button", class: "link", "aria-expanded": "false", onclick: () => {
+      chooser.hidden = !chooser.hidden; change.setAttribute("aria-expanded", String(!chooser.hidden)); if (!chooser.hidden) select.focus(); } }, "Change");
+    return el("li", { class: "file-row" },
+      el("span", { class: "file-name" }, f.filename),
+      el("span", { class: "chip" + (f.needs_confirmation && f.type_source !== "user" ? " unsure" : "") }, types[f.doc_type] || f.doc_type),
+      f.type_source === "user" ? el("span", { class: "muted" }, "chosen by " + (f.chosen_by || "you")) : null,
+      change, chooser,
+      el("details", { class: "why" }, el("summary", null, "Why this type?"), el("ul", null, f.reasons.map((r) => el("li", null, r.text)))));
+  });
+  const notes = [...p.warnings, ...p.to_confirm];
+  put(body, el("h2", null, "Check the document types"),
+    el("p", { class: "muted" }, "Each type was detected from the document's content. Change any that are wrong."),
+    el("ul", { class: "plain files" }, rows),
+    el("h3", null, "What the report can cover"),
+    el("ul", { class: "dots" }, p.sections.map((s) => {
+      const [cls, short] = DOT[s.status] || ["none", s.status];
+      return el("li", { title: s.message }, el("span", { class: "dot " + cls, "aria-hidden": "true" }), s.label.replace(/^\d+\.\s*/, ""),
+        el("span", { class: "visually-hidden" }, `: ${short}. ${s.message}`));
+    })),
+    el("p", { class: "muted small-note" }, "Green: well covered. Amber: thin. Grey: nothing feeds it yet. Hover a section for details."),
+    notes.length ? el("div", { class: "warn" }, el("strong", null, `${notes.length} thing(s) to know before analysing`),
+      el("details", null, el("summary", null, "Show"), el("ul", null, notes.map((n) => el("li", null, n))))) : null);
 }
 async function setType(file, code) {
   try {
-    state.preview = await api("POST", `applications/${enc(state.app)}/types`,
-      { artifact_id: file.artifact_id, doc_type: code, also_covers: code === file.doc_type ? file.also_covers : [], by: state.reviewer || "user" });
-  } catch (error) { $("run-status").textContent = error.message; }
-  renderWizard();
-}
-async function upload() {
-  const name = $("app-name").value.trim();
-  if (!name) { $("run-status").textContent = "Name the application first."; return; }
-  const files = [...$("files").files];
-  if (!files.length) { $("run-status").textContent = "Choose at least one file."; return; }
-  state.app = name;
-  const notes = [];
-  for (const file of files) {
-    try {
-      const row = await api("POST", `upload?application=${enc(name)}&filename=${enc(file.name)}`, await file.arrayBuffer(), true);
-      notes.push(`${file.name}: ${row.status}${row.revision ? ` (revision ${row.revision}${row.new ? "" : ", unchanged"})` : ""}`);
-    } catch (error) { notes.push(`${file.name}: ${error.message}`); }
-  }
-  $("run-status").textContent = notes.join("; ");
-  $("files").value = "";
-  await api("POST", "phase", { application: name, phase: state.phase }).catch(() => null);
-  await loadApps(); await refreshPreview(); await showEstimate();
-}
-const mode = () => document.querySelector("input[name=mode]:checked").value;
-async function showEstimate() {
-  const live = mode() === "live";
-  $("live-box").hidden = !live;
-  $("process").disabled = live && !$("consent").checked;
-  if (!live) return;
-  try {
-    const limits = await api("GET", "limits");
-    for (const [id, key] of [["max-calls", "calls"], ["max-input", "input_tokens"], ["max-output", "output_tokens"]]) {
-      const box = $(id);
-      box.max = limits.ceilings[key];
-      if (!box.value) box.value = limits.defaults[key];
-    }
-    const s = limits.session;
-    $("limit-note").textContent = `Limits can be lowered, never raised above ${limits.ceilings.calls.toLocaleString()} calls / ${limits.ceilings.input_tokens.toLocaleString()} input / ${limits.ceilings.output_tokens.toLocaleString()} output tokens. ` +
-      `Session so far: ${s.input_tokens.toLocaleString()} of ${s.limit.toLocaleString()} live input tokens.` + (limits.priced ? "" : " No prices are set, so cost is not shown.");
-    if (state.app) {
-      const e = await api("GET", `applications/${enc(state.app)}/estimate`);
-      $("estimate").textContent = `Estimated ${e.calls} model calls, about ${e.input_tokens.toLocaleString()} input and ${e.output_tokens.toLocaleString()} output tokens` +
-        (e.cost !== null ? `, about ${e.cost} in cost` : "") + `. ${e.note}. Cached answers are reused, so a repeat run may need fewer.`;
-    }
-  } catch (error) { $("estimate").textContent = error.message; }
-}
-async function process() {
-  if (!state.app) { $("run-status").textContent = "Upload files first."; return; }
-  $("process").disabled = true;
-  $("log").hidden = false; $("log").textContent = "";
-  try {
-    const started = await api("POST", `applications/${enc(state.app)}/runs`,
-      { mode: mode(), phase: state.phase, live_consent: $("consent").checked, store_prompts: $("store-prompts").checked,
-        max_calls: mode() === "live" ? Number($("max-calls").value) || undefined : undefined,
-        max_input_tokens: mode() === "live" ? Number($("max-input").value) || undefined : undefined,
-        max_output_tokens: mode() === "live" ? Number($("max-output").value) || undefined : undefined });
-    await poll(started.run_id);
-  } catch (error) { $("run-status").textContent = error.message; }
-  $("process").disabled = mode() === "live" && !$("consent").checked;
-  await loadApps(); await loadResults(); await refreshPreview();
-}
-async function poll(runId) {
-  let after = 0, wait = 400; const deadline = Date.now() + 30 * 60 * 1000;
-  while (Date.now() < deadline) {
-    const info = await api("GET", `runs/${runId}?after=${after}`);
-    for (const event of info.events) { $("log").textContent += `${event.level === "error" ? "ERROR " : ""}${event.message}\n`; after = event.id; }
-    $("run-status").textContent = "Run " + info.status;
-    if (info.status !== "processing") {
-      if (info.error) $("run-status").textContent += ": " + info.error;
-      if (info.usage) $("run-status").textContent += ` (calls ${info.usage.calls}, input ${info.usage.prompt_tokens.toLocaleString()}, output ${info.usage.completion_tokens.toLocaleString()}, cached input ${info.usage.cached_tokens.toLocaleString()}` +
-        (info.cost !== null && info.cost !== undefined ? `, estimated cost ${info.cost}` : "") + ")";
-      return;
-    }
-    await new Promise((r) => setTimeout(r, wait));
-    wait = Math.min(wait * 1.5, 3000);
-  }
-  $("run-status").textContent = "Timed out waiting; the run may still be going. Reopen the application to check.";
+    wiz.preview = await api("POST", `applications/${enc(wiz.name)}/types`,
+      { artifact_id: file.artifact_id, doc_type: code, also_covers: code === file.doc_type ? file.also_covers : [], by: reviewerName() || "user" });
+    wiz.preview = await api("GET", `applications/${enc(wiz.name)}/preview?phase=${enc(wiz.phase)}`);
+  } catch (error) { $("step-note").textContent = error.message; }
+  renderStep();
 }
 
-// ---------- results ----------
-async function loadResults() {
-  if (!state.app) return;
-  try { state.doc = await api("GET", `applications/${enc(state.app)}/context`); }
-  catch (error) { state.doc = null; $("results").hidden = true; return; }
-  $("results").hidden = false;
-  $("download").href = `/api/applications/${enc(state.app)}/download`;
-  buildTabs();
+const STAGES = ["Reading files", "Extracting", "Checking evidence", "Building diagrams"];
+async function stepAnalyse(body) {
+  const advancedOpen = state.dev;
+  const consent = el("input", { type: "checkbox", id: "wiz-consent" });
+  const go = el("button", { type: "button", class: "primary big", disabled: true }, "Analyse documents");
+  const estimate = el("p", { class: "estimate" }, "Working out the size…");
+  const modes = [["live", "Live analysis (uses cached answers when it can)"], ["replay", "Replay (cached answers only, no model calls)"],
+    ["fake", "Offline demo (scripted replies)"], ["off", "Read documents only (no model)"]];
+  const limitBoxes = {};
+  const limits = el("div", { class: "row" }, [["calls", "Max model calls"], ["input_tokens", "Max input tokens"], ["output_tokens", "Max output tokens"]].map(([key, label]) => {
+    limitBoxes[key] = el("input", { type: "number", min: 1 });
+    return el("label", null, label, limitBoxes[key]);
+  }));
+  const keep = el("input", { type: "checkbox" });
+  const advanced = el("details", { class: "advanced", open: advancedOpen }, el("summary", null, "Advanced"),
+    el("fieldset", null, el("legend", null, "Mode"), modes.map(([v, label]) => el("label", { class: "inline" },
+      el("input", { type: "radio", name: "wiz-mode", value: v, checked: wiz.mode === v, onchange: () => { wiz.mode = v; sync(); } }), label))),
+    limits, el("p", { class: "muted", id: "limit-note" }),
+    el("label", { class: "inline" }, keep, "Keep full prompts in the local cache (off: only responses are kept)"));
+  const progress = el("div", { class: "progress", hidden: true },
+    el("ol", { class: "stages" }, STAGES.map((s) => el("li", null, s))),
+    el("div", { class: "bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": STAGES.length, "aria-valuenow": 0, "aria-label": "Analysis progress" }, el("span")),
+    el("p", { role: "status", class: "run-line" }),
+    el("details", null, el("summary", null, "Show technical log"), el("pre", { class: "log" })));
+  const sync = () => { go.disabled = wiz.running || (wiz.mode === "live" && !consent.checked); };
+  consent.addEventListener("change", sync);
+  go.addEventListener("click", () => run(go, progress, limitBoxes, keep));
+  put(body, el("h2", null, "Analyse"), estimate,
+    el("label", { class: "inline consent" }, consent, "I agree to send these documents to the configured model service for analysis."),
+    el("div", { class: "row" }, go), progress, advanced);
+  sync();
+  try {
+    const [e, l] = await Promise.all([api("GET", `applications/${enc(wiz.name)}/estimate`), api("GET", "limits")]);
+    estimate.textContent = `About ${e.calls} model calls, around ${Math.round((e.input_tokens + e.output_tokens) / 1000).toLocaleString()} thousand tokens` +
+      (e.cost !== null ? `, about ${e.cost} in cost` : "") + ". Answers already in the cache are reused.";
+    for (const key of Object.keys(limitBoxes)) { limitBoxes[key].max = l.ceilings[key]; limitBoxes[key].value = l.defaults[key]; }
+    $("limit-note").textContent = `Limits can be lowered, never raised above the ceilings (${l.ceilings.calls} calls, ${l.ceilings.input_tokens.toLocaleString()} input tokens). ` +
+      `Used this session: ${l.session.input_tokens.toLocaleString()} of ${l.session.limit.toLocaleString()} live input tokens.`;
+  } catch (error) { estimate.textContent = error.message; }
+}
+function stageOf(message) {
+  if (/^stage: diagrams|selfcheck/i.test(message)) return 4;
+  if (/^stage: checking|relationship/i.test(message)) return 3;
+  if (/entities, \d+ rejected|section\(s\)/.test(message)) return 2;
+  if (/file\(s\) to process/.test(message)) return 1;
+  return 0;
+}
+async function run(go, progress, limitBoxes, keep) {
+  wiz.running = true; go.disabled = true; $("back").disabled = true;
+  progress.hidden = false;
+  const bar = progress.querySelector(".bar"), line = progress.querySelector(".run-line"), log = progress.querySelector(".log");
+  const items = [...progress.querySelectorAll(".stages li")];
+  const setStage = (n) => {
+    bar.setAttribute("aria-valuenow", String(n)); bar.firstChild.style.width = `${(n / STAGES.length) * 100}%`;
+    items.forEach((li, i) => { li.className = i < n - 1 ? "done" : i === n - 1 ? "current" : ""; });
+  };
+  let stage = 0;
+  setStage(0); line.textContent = "Starting…";
+  try {
+    const live = wiz.mode === "live";
+    const started = await api("POST", `applications/${enc(wiz.name)}/runs`, { mode: wiz.mode, phase: wiz.phase, live_consent: $("wiz-consent").checked,
+      store_prompts: keep.checked, max_calls: live ? Number(limitBoxes.calls.value) || undefined : undefined,
+      max_input_tokens: live ? Number(limitBoxes.input_tokens.value) || undefined : undefined,
+      max_output_tokens: live ? Number(limitBoxes.output_tokens.value) || undefined : undefined });
+    let after = 0, wait = 400; const deadline = Date.now() + 30 * 60 * 1000;
+    while (Date.now() < deadline) {
+      const info = await api("GET", `runs/${started.run_id}?after=${after}`);
+      for (const event of info.events) {
+        log.textContent += `${event.level === "error" ? "ERROR " : ""}${event.message}\n`; after = event.id;
+        stage = Math.max(stage, stageOf(event.message)); setStage(stage);
+        line.textContent = STAGES[Math.max(stage - 1, 0)] + "…";
+      }
+      if (info.status !== "processing") {
+        if (info.status === "failed") { line.textContent = "The analysis failed: " + (info.error || "see the technical log"); break; }
+        setStage(STAGES.length); items.forEach((li) => { li.className = "done"; });
+        const u = info.usage;
+        line.textContent = `Done. ${STATUS_WORDS[info.status] || info.status}.` + (u ? ` ${u.calls} model calls (${u.cached_calls || 0} from the cache).` : "");
+        progress.append(el("a", { class: "button primary", href: `#/app/${enc(wiz.name)}` }, "Open results"));
+        break;
+      }
+      await new Promise((r) => setTimeout(r, wait)); wait = Math.min(wait * 1.5, 3000);
+    }
+  } catch (error) { line.textContent = error.message; }
+  wiz.running = false; $("back").disabled = false; go.disabled = false;
+  state.apps = await api("GET", "applications");
+}
+
+// ---------- screen 3: results ----------
+const NAV = [["overview", "Overview"], ["ai", "AI inventory"], ["inventory", "Application inventory"], ["arch", "Architecture"],
+  ["issues", "Issues and questions"], ["sources", "Sources"], ["technical", "Export and technical details"]];
+async function openResults(name, section) {
+  if (state.app !== name || !state.doc) {
+    state.app = name;
+    state.doc = await api("GET", `applications/${enc(name)}/context`);
+  }
+  state.tab = NAV.some((n) => n[0] === section) ? section : "overview";
+  $("res-h").textContent = name;
+  $("res-new").href = `#/new/${enc(name)}`;
+  fill($("res-nav"), el("ul", null, NAV.map(([id, label]) => el("li", null,
+    el("a", { href: `#/app/${enc(name)}/${id}`, "aria-current": id === state.tab ? "page" : null, class: id === "technical" ? "bottom" : "" }, label)))));
   render();
 }
-function buildTabs() {
-  const list = $("tabs");
-  fill(list, TABS.map(([id, label]) => el("button", { role: "tab", id: "tab-" + id, "aria-selected": String(id === state.tab),
-    tabindex: id === state.tab ? "0" : "-1", "aria-controls": "panel", onclick: () => { state.tab = id; buildTabs(); render(); } }, label)));
-  list.onkeydown = (event) => {
-    const ids = TABS.map((t) => t[0]); const at = ids.indexOf(state.tab);
-    const next = event.key === "ArrowRight" ? (at + 1) % ids.length : event.key === "ArrowLeft" ? (at + ids.length - 1) % ids.length : null;
-    if (next === null) return;
-    state.tab = ids[next]; buildTabs(); render(); $("tab-" + state.tab).focus(); event.preventDefault();
-  };
+async function loadResults() {
+  if (!state.app) return;
+  state.doc = await api("GET", `applications/${enc(state.app)}/context`);
+  render();
 }
 function render() {
   const panel = $("panel");
-  panel.removeAttribute("aria-labelledby");
-  panel.setAttribute("aria-label", (TABS.find((t) => t[0] === state.tab) || [0, "Results"])[1]);   // a plain name: labelledby gave "nullnull" in some readers
-  const views = { summary, ai: aiView, features: featuresView, arch: archView, issues: issuesView, rejected: rejectedView, sources: sourcesView, json: jsonView };
-  fill(panel, "");
-  Promise.resolve(views[state.tab](panel)).catch((error) => panel.append(el("p", { class: "notstated" }, error.message)));
+  panel.setAttribute("aria-label", (NAV.find((t) => t[0] === state.tab) || [0, "Results"])[1]);
+  const views = { overview: summary, ai: aiView, inventory: inventoryView, arch: archView, issues: issuesView, sources: sourcesView, technical: technicalView };
+  fill(panel, el("h2", null, (NAV.find((t) => t[0] === state.tab) || [0, ""])[1]));
+  Promise.resolve(views[state.tab](panel)).catch((error) => put(panel, el("p", { class: "notstated" }, error.message)));
+}
+function goToSource(point) {
+  state.highlight = point;
+  location.hash = `#/app/${enc(state.app)}/sources`;
 }
 
 // ---------- shared pieces ----------
@@ -245,30 +346,33 @@ function quoteBox(point) {
   if (point.type === "diagram") return el("div", { class: "quote" }, point.label, el("cite", null, `diagram element ${point.element_id}`));
   const file = state.doc.sources.find((s) => s.artifact_id === point.artifact_id);
   return el("div", { class: "quote" }, point.quote,
-    el("cite", null, `${file ? file.filename : point.artifact_id} · ${point.unit_id.split(":").slice(1).join(":")} `,
-      el("button", { type: "button", class: "small", onclick: () => { state.highlight = point; state.tab = "sources"; buildTabs(); render(); } }, "Show in source")));
+    el("cite", null, `${file ? file.filename : point.artifact_id} · passage ${point.unit_id.split(":").slice(1).join(":")} `,
+      el("button", { type: "button", class: "small", onclick: () => goToSource(point) }, "Show in source")));
 }
 function reviewBadge(review) { return review.state === "unreviewed" ? null : badge(review.state); }
 function reviewButtons(kind, target, review, extra) {
+  if (!state.reviewMode) return reviewBadge(review);         // review controls only when the reviewer asks for them
   return el("span", { class: "review" }, reviewBadge(review),
-    ["confirm", "reject"].map((d) => el("button", { type: "button", class: "small", "aria-label": `${d} ${kind}`, onclick: () => askReview(kind, target, d, extra) }, d === "confirm" ? "Confirm" : "Reject")),
+    ["confirm", "reject"].map((d) => el("button", { type: "button", class: "small", "aria-label": `${d} ${kind.replace("_", " ")}`, onclick: () => askReview(kind, target, d, extra) }, d === "confirm" ? "Confirm" : "Reject")),
     extra && extra.field ? el("button", { type: "button", class: "small", onclick: () => askReview(kind, target, "edit", extra) }, "Edit") : null);
 }
 function askReview(kind, target, decision, extra) {
   const dialog = el("dialog", null);
-  const reviewer = el("input", { type: "text", value: state.reviewer, required: true, maxlength: 80 });
+  const known = reviewerName();
+  const reviewer = el("input", { type: "text", value: known, required: true, maxlength: 80 });
   const reason = el("textarea", { required: true, rows: 3, maxlength: 400 });
   const value = decision === "edit" ? el("input", { type: "text", required: true, maxlength: 400 }) : null;
   const message = el("p", { class: "notstated" });
   const form = el("form", { method: "dialog" },
     el("h3", null, `${decision[0].toUpperCase() + decision.slice(1)} ${kind.replace("_", " ")}`),
     value ? el("label", null, "Corrected value", value) : null,
-    el("label", null, "Your name", reviewer), el("label", null, "Reason", reason), message,
+    known ? el("p", { class: "muted" }, `Reviewing as ${known}.`) : el("label", null, "Your name (asked once for this browser session)", reviewer),
+    el("label", null, "Reason", reason), message,
     el("div", { class: "row" }, el("button", { type: "submit", class: "primary" }, "Save"), el("button", { type: "button", onclick: () => dialog.close() }, "Cancel")));
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     try {
-      state.reviewer = reviewer.value.trim();
+      sessionStorage.setItem("reviewer", reviewer.value.trim());
       await api("POST", `applications/${enc(state.app)}/review`, { kind, target, decision, reason: reason.value, reviewer: reviewer.value,
         field: extra ? extra.field : undefined, value: value ? value.value : undefined });
       dialog.close(); await loadResults();
@@ -289,7 +393,7 @@ function claimRows(entity, fields) {
           claim.note ? el("div", { class: "muted" }, claim.note) : null,
           claim.basis ? el("div", { class: "muted" }, `cue: "${claim.basis.cue}"`) : null,
           claim.subject_link && claim.subject_link !== "named" ? el("div", { class: "muted" }, "subject: " + claim.subject_link) : null),
-        el("td", null, badge(claim.status), claim.extractor === "human" ? badge("human") : null),
+        el("td", null, badge(claim.status), claim.rule ? el("div", { class: "muted" }, "rule: " + claim.rule) : null, claim.extractor === "human" ? badge("human") : null),
         el("td", null, claim.evidence.map(quoteBox)),
         el("td", null, claim.status === "missing" ? null : reviewButtons("claim", `${entity.id}/${field}`, claim.review, { field }))));
     });
@@ -299,45 +403,86 @@ function claimRows(entity, fields) {
 const table = (head, rows) => el("table", null, el("thead", null, el("tr", null, head.map((h) => el("th", null, h)))), el("tbody", null, rows));
 const value = (entity, field) => { const c = (entity.claims[field] || [])[0]; return c && c.status !== "missing" ? c.value : null; };
 
-// ---------- tabs ----------
+// ---------- result views ----------
 function summary(panel) {
   const d = state.doc, run = d.run, counts = d.summary.counts;
-  const total = Object.entries(counts).filter(([, v]) => v);
-  panel.append(
-    el("p", null, "Run status: ", badge(run.status, run.status === "complete" ? "stated" : run.status === "failed" ? "missing" : "inferred"),
-      ` mode ${run.mode}, as of ${run.as_of}. Calls ${run.usage.calls} (live ${run.usage.live_calls}, cached ${run.usage.cached_calls}, scripted ${run.usage.fake_calls}); tokens: input ${run.usage.prompt_tokens.toLocaleString()}, output ${run.usage.completion_tokens.toLocaleString()}, cached input ${run.usage.cached_tokens.toLocaleString()}` +
-      (run.cost !== null && run.cost !== undefined ? `; estimated cost ${run.cost}.` : ".")),
-    el("p", null, "Self-check: ", badge(run.selfcheck.passed ? "passed" : "FAILED", run.selfcheck.passed ? "stated" : "missing"), ` ${run.selfcheck.checks} checks.`),
-    run.selfcheck.failures.length ? el("ul", null, run.selfcheck.failures.slice(0, 20).map((f) => el("li", { class: "notstated" }, `${f.where}: ${f.message}`))) : null,
-    run.problems.length ? el("div", { class: "warn" }, el("strong", null, "Problems"), el("ul", null, run.problems.map((p) => el("li", null, p)))) : null,
-    run.review_reasons.length ? el("div", { class: "warn" }, el("strong", null, "Needs review: "), run.review_reasons.join("; ")) : null,
-    el("div", { class: "counts" }, total.map(([k, v]) => el("div", { class: "count" }, el("b", null, v), k.replace(/_/g, " "))),
-      ["relationships", "conflicts", "gaps", "merge_suggestions", "rejected"].map((k) => el("div", { class: "count" }, el("b", null, d.summary[k]), k.replace(/_/g, " ")))),
-    run.diff ? el("div", null, el("h3", null, "Changes since the previous run"),
+  const tile = (n, label, href) => el("a", { class: "count", href: `#/app/${enc(state.app)}/${href}` }, el("b", null, n), label);
+  const phase = run.phase && state.config ? (state.config.phases[run.phase] || {}).label : null;
+  put(panel,
+    el("p", { class: "lead" }, `${state.app}${phase ? ", " + phase.toLowerCase() : ""}. Analysed ${run.as_of} from ${d.sources.length} file(s). `,
+      badge(STATUS_WORDS[run.status] || run.status, run.status === "failed" ? "missing" : run.status === "complete" ? "stated" : "inferred", true)),
+    el("p", { class: "muted" }, "Every item below links to the exact passage it came from. Nothing is confirmed until a reviewer confirms it (turn on Review mode)."),
+    el("div", { class: "counts" },
+      tile(counts.ai_components || 0, "AI components", "ai"),
+      tile((counts.components || 0) + (counts.data_stores || 0) + (counts.integrations || 0) + (counts.apis || 0), "components, data stores and integrations", "inventory"),
+      tile(counts.requirements || 0, "requirements", "inventory"),
+      tile(d.summary.relationships, "connections", "arch"),
+      tile(d.summary.conflicts, "conflicts between documents", "issues"),
+      tile(d.summary.gaps + (counts.open_decisions || 0), "gaps and open questions", "issues")),
+    run.problems.length ? el("div", { class: "warn" }, el("strong", null, "Parts of the documents could not be fully analysed"), el("ul", null, run.problems.map((p) => el("li", null, p)))) : null,
+    run.review_reasons.length ? el("div", { class: "note" }, el("strong", null, "Worth a reviewer's look: "), run.review_reasons.join("; ") + ".") : null,
+    run.diff ? el("div", null, el("h3", null, "Changes since the previous analysis"),
       el("p", null, `Added: ${run.diff.added.join(", ") || "none"}. Removed: ${run.diff.removed.join(", ") || "none"}. Changed: ${run.diff.changed.join(", ") || "none"}.`)) : null,
-    el("h3", null, "Files"),
-    table(["File", "Status", "Units", "With a record", "Unprocessed", "Tables", "Not read", "Relationship sentences not reviewed"],
-      d.coverage.map((c) => { const s = d.sources.find((x) => x.artifact_id === c.artifact_id);
-        return el("tr", null, el("td", null, c.filename), el("td", null, badge(s ? s.status : "parsed")), el("td", null, c.units), el("td", null, c.units_with_a_record),
-          el("td", null, c.units_unprocessed), el("td", null, c.tables_found), el("td", null, c.regions_not_read.length + c.pages_unread.length),
-          el("td", null, c.candidate_relationship_sentences_not_reviewed)); })),
-    d.source_authority.records.length ? el("div", null, el("h3", null, "Source authority"), table(["File", "Scope", "Status", "Effect", "Evidence"],
-      d.source_authority.records.map((r) => el("tr", null, el("td", null, r.filename), el("td", null, r.scope + (r.section ? ": " + r.section : "")), el("td", null, r.status),
-        el("td", null, badge(r.effect, r.effect === "excluded" ? "missing" : r.effect === "unknown" ? "inferred" : "stated")), el("td", null, r.evidence ? quoteBox(r.evidence) : "no status statement found"))))) : null,
-    d.source_authority.excluded.length ? el("div", null, el("h3", null, "Excluded from the context"), table(["Item", "Quote"],
-      d.source_authority.excluded.map((x) => el("tr", null, el("td", null, `${x.entity} (${x.field})`), el("td", null, x.quote))))) : null);
+    d.ai_absences.length ? el("div", null, el("h3", null, "What the documents say is not used"),
+      d.ai_absences.map((a) => el("div", { class: "item" }, (a.claims.text || []).map((c) => [c.value, c.evidence.map(quoteBox)])))) : null);
 }
+const INVENTORY = [["components", "Components", ["purpose", "owner", "technology"]], ["data_stores", "Data stores", ["purpose", "contents", "retention", "technology", "data_classification"]],
+  ["integrations", "Integrations and external systems", ["purpose", "protocol", "authentication", "direction", "owner"]], ["apis", "APIs", ["method", "path", "purpose"]],
+  ["actors", "Users and roles", ["responsibilities"]], ["data_entities", "Data", ["attributes", "classification", "retention", "stores"]]];
+function inventoryView(panel) {
+  const d = state.doc;
+  const jump = el("p", { class: "jump" }, "Jump to: ", [...INVENTORY.filter(([k]) => d[k].length).map(([k, label]) => el("a", { href: "#inv-" + k, onclick: (e) => { e.preventDefault(); $("inv-" + k).scrollIntoView(); } }, label)),
+    el("a", { href: "#inv-features", onclick: (e) => { e.preventDefault(); $("inv-features").scrollIntoView(); } }, "Features and requirements")].flatMap((a, i) => i ? [" · ", a] : [a]));
+  put(panel, jump);
+  for (const [key, label, fields] of INVENTORY) {
+    if (!d[key].length) continue;
+    put(panel, el("h3", { id: "inv-" + key }, `${label} (${d[key].length})`),
+      d[key].map((e) => el("details", { class: "item" }, el("summary", null, el("strong", null, (e.authored_id ? e.authored_id + " " : "") + (e.display_name || e.name)),
+        e.source === "diagram_only" ? badge("only in a diagram", "inferred", true) : null),
+        reviewButtons("entity", e.id, e.review),
+        el("div", { class: "muted" }, "Named in: ", (e.claims.name || []).flatMap((c) => c.evidence).slice(0, 1).map(quoteBox)),
+        table(["Field", "Value", "How we know", "Quote", ""], claimRows(e, fields)))));
+  }
+  const holder = el("div", { id: "inv-features" }, el("h3", null, "Features and requirements"));
+  put(panel, holder);
+  featuresView(holder);
+}
+function technicalView(panel) {
+  const d = state.doc, run = d.run;
+  put(panel, 
+    el("div", { class: "row" }, el("a", { class: "button primary", href: `/api/applications/${enc(state.app)}/download` }, "Download the full JSON"),
+      el("button", { type: "button", class: "danger", onclick: deleteApp }, "Delete this application")),
+    el("h3", null, "Last run"),
+    table(["Item", "Value"], [
+      ["Status", run.status], ["Mode", run.mode], ["Phase", run.phase || "not set"], ["As of", run.as_of],
+      ["Model calls", `${run.usage.calls} (live ${run.usage.live_calls}, from cache ${run.usage.cached_calls}, scripted ${run.usage.fake_calls})`],
+      ["Tokens", `input ${run.usage.prompt_tokens.toLocaleString()}, output ${run.usage.completion_tokens.toLocaleString()}, cached input ${run.usage.cached_tokens.toLocaleString()}`],
+      ["Estimated cost", run.cost !== null && run.cost !== undefined ? String(run.cost) : "no prices set"],
+      ["Self-check", `${run.selfcheck.passed ? "passed" : "FAILED"}, ${run.selfcheck.checks} checks`]].map(([k, v]) => el("tr", null, el("th", { scope: "row" }, k), el("td", null, v)))),
+    run.selfcheck.failures.length ? el("ul", null, run.selfcheck.failures.slice(0, 20).map((f) => el("li", { class: "notstated" }, `${f.where}: ${f.message}`))) : null,
+    el("details", null, el("summary", null, `Rejected proposals (${d.rejected.length})`), el("div", null, rejectedContent())),
+    el("details", null, el("summary", null, `Merge suggestions (${d.merge_suggestions.length})`),
+      d.merge_suggestions.length ? d.merge_suggestions.map((m) => el("div", { class: "item" }, el("header", null, el("span", null, badge(m.kind, "inferred"), m.reason),
+        reviewButtons("merge_suggestion", m.id, m.review)))) : el("p", null, "None.")),
+    el("details", { class: "json-box" }, el("summary", null, "JSON"), el("div", null, jsonContent())));
+}
+async function deleteApp() {
+  if (!state.app || !confirm(`Delete "${state.app}", its runs, review decisions and cached model answers? This cannot be undone.`)) return;
+  await api("DELETE", `applications/${enc(state.app)}`);
+  state.app = null; state.doc = null; location.hash = "#/";
+}
+
 function aiView(panel) {
   const list = state.doc.ai_components;
-  if (!list.length) panel.append(el("p", null, "No AI components were found in the documents."));
+  if (!list.length) put(panel, el("p", null, "No AI components were found in the documents."));
   for (const e of list) {
-    panel.append(el("div", { class: "item" },
+    put(panel, el("div", { class: "item" },
       el("header", null, el("strong", null, (e.authored_id ? e.authored_id + " " : "") + e.name), el("span", null, badge(value(e, "kind") || "kind not stated", "muted"), reviewButtons("entity", e.id, e.review))),
       el("p", { class: "muted" }, "Sources: " + e.sources.map((s) => (state.doc.sources.find((x) => x.artifact_id === s) || {}).filename || s).join(", ")),
-      table(["Field", "Value", "Status", "Quote", "Review"], claimRows(e, AI_FIELDS))));
+      table(["Field", "Value", "How we know", "Quote", ""], claimRows(e, AI_FIELDS))));
   }
   const absent = state.doc.ai_absences;
-  if (absent.length) panel.append(el("h3", null, "Stated absences"), absent.map((a) => el("div", { class: "item" }, (a.claims.text || []).map((c) => [c.value, c.evidence.map(quoteBox)]))));
+  if (absent.length) put(panel, el("h3", null, "Stated absences"), absent.map((a) => el("div", { class: "item" }, (a.claims.text || []).map((c) => [c.value, c.evidence.map(quoteBox)]))));
 }
 function featuresView(panel) {
   const d = state.doc, byLabel = {};
@@ -355,22 +500,18 @@ function featuresView(panel) {
   };
   for (const f of d.features) {
     const members = (f.claims.members || []).flatMap((c) => c.value.map((v) => ({ v, c })));
-    panel.append(el("div", { class: "item" }, el("header", null, el("strong", null, f.display_name || f.name),
+    put(panel, el("div", { class: "item" }, el("header", null, el("strong", null, f.display_name || f.name),
       el("span", null, f.name_origin === "composed" ? badge("name composed", "inferred") : badge("named in document", "stated"), reviewButtons("entity", f.id, f.review))),
       (f.claims.name || []).flatMap((c) => c.evidence.map(quoteBox)),
       members.length ? el("p", { class: "muted" }, `Grouping is ${f.claims.members[0].status} (rule: ${f.claims.members[0].rule})`) : null,
       members.map(({ v }) => { used.add(v); return byLabel[v] ? reqCard(byLabel[v]) : null; })));
   }
   const rest = d.requirements.filter((r) => !used.has(r.authored_id || r.name));
-  if (rest.length) panel.append(el("h3", null, "Requirements not in any feature"), rest.map(reqCard));
-  if (d.business_rules.length) panel.append(el("h3", null, "Business rules"), d.business_rules.map((r) => el("div", { class: "item" },
+  if (rest.length) put(panel, el("h3", null, "Requirements not in any feature"), rest.map(reqCard));
+  if (d.business_rules.length) put(panel, el("h3", null, "Business rules"), d.business_rules.map((r) => el("div", { class: "item" },
     el("header", null, el("strong", null, "Rule"), reviewButtons("entity", r.id, r.review)), (r.claims.text || []).map((c) => [c.value, c.evidence.map(quoteBox)]))));
-  if (d.workflows.length) panel.append(el("h3", null, "Workflows"), d.workflows.map((w) => el("div", { class: "item" }, el("header", null, el("strong", null, w.name), reviewButtons("entity", w.id, w.review)),
+  if (d.workflows.length) put(panel, el("h3", null, "Workflows"), d.workflows.map((w) => el("div", { class: "item" }, el("header", null, el("strong", null, w.name), reviewButtons("entity", w.id, w.review)),
     ["step", "exception"].flatMap((f) => (w.claims[f] || []).map((c) => el("div", null, badge(f, f === "exception" ? "inferred" : "muted"), c.value, c.evidence.map(quoteBox)))))));
-  if (d.open_decisions.length) panel.append(el("h3", null, "Open decisions"), d.open_decisions.map((o) => el("div", { class: "item" },
-    el("header", null, el("strong", null, "Open decision"), reviewButtons("entity", o.id, o.review)), (o.claims.text || []).map((c) => [c.value, c.evidence.map(quoteBox)]),
-    el("p", null, "Owner: ", value(o, "owner") || el("span", { class: "notstated" }, "not stated")))));
-  if (d.actors.length) panel.append(el("h3", null, "Actors"), el("p", null, d.actors.map((a) => a.name).join(", ")));
 }
 const SHAPE_MARK = { component: "▭", ai_component: "⬡", data_store: "⛁", integration: "▣", actor: "◯" };
 async function archView(panel) {
@@ -381,7 +522,7 @@ async function archView(panel) {
   const controls = el("div", { class: "row" }, statuses.map((s) => el("label", { class: "inline" }, el("input", { type: "checkbox", checked: true,
       onchange: (e) => { e.target.checked ? chosen.add(s) : chosen.delete(s); draw(); } }), `Show ${s} connections`)),
     el("label", { class: "inline" }, el("input", { type: "checkbox", onchange: (e) => { rejected = e.target.checked; draw(); } }), "Show rejected"));
-  panel.append(el("p", { class: "muted" }, "Generated from the uploaded documents. Unreviewed. Dashed lines are connections that are not stated plainly (unverified, inferred, or only recommended/optional)."), controls, filterRow, holder, detail);
+  put(panel, el("p", { class: "muted" }, "Generated from the uploaded documents. Unreviewed. Dashed lines are connections that are not stated plainly (unverified, inferred, or only recommended/optional)."), controls, filterRow, holder, detail);
   function legend(diagram) {
     return el("details", null, el("summary", null, "Legend"), el("ul", { class: "plain" }, (diagram.legend || []).map((item) =>
       el("li", null, el("strong", null, item.kind === "shape" ? SHAPE_MARK[item.sample] : item.kind === "line" ? (item.sample === "solid" ? "──" : "- -") : "▢"), item.label)),
@@ -467,32 +608,42 @@ async function archView(panel) {
 }
 const LAYER_ALL = ["Users", "Channels", "Application services", "AI layer", "Data stores", "External systems"];
 function sideBox(side) {
-  return el("div", null, el("strong", null, String(side.value)), side.evidence.map(quoteBox), el("div", { class: "muted" }, `${side.file}, unit ${side.unit_id.split(":").slice(1).join(":")}`));
+  return el("div", null, el("strong", null, String(side.value)), side.evidence.map(quoteBox), el("div", { class: "muted" }, `${side.file}, passage ${side.unit_id.split(":").slice(1).join(":")}`));
 }
 function issuesView(panel) {
   const d = state.doc;
-  panel.append(el("h3", null, "Conflicts between documents"),
+  put(panel, el("h3", null, "Conflicts between documents"),
     d.conflicts.length ? d.conflicts.map((c) => el("div", { class: "item" }, el("header", null, el("strong", null, `${c.entity_name}: ${c.field.replace(/_/g, " ")}`),
       el("span", null, reviewButtons("conflict", c.id, c.review))), c.owner ? el("p", { class: "muted" }, "Owner: " + c.owner) : null,
       el("div", { class: "row" }, c.sides.map(sideBox)))) : el("p", null, "No conflicts. (Silence in one document is not a conflict.)"),
-    el("h3", null, "Gaps"),
+    el("h3", null, "Gaps: expected but not stated"),
     d.gaps.length ? table(["Entity", "Field", "Why", "Quote", "Review"], d.gaps.map((g) => el("tr", null, el("td", null, g.entity_name), el("td", null, g.field.replace(/_/g, " ")),
       el("td", null, g.reason, g.note ? el("div", { class: "muted" }, g.note) : null), el("td", null, g.evidence.map(quoteBox)), el("td", null, reviewButtons("gap", g.id, g.review))))) : el("p", null, "No gaps."),
-    el("h3", null, "Merge suggestions"),
-    d.merge_suggestions.length ? d.merge_suggestions.map((m) => el("div", { class: "item" }, el("header", null, el("span", null, badge(m.kind, "inferred"), m.reason),
-      reviewButtons("merge_suggestion", m.id, m.review)))) : el("p", null, "None."));
+    el("h3", null, "Open questions in the documents"),
+    d.open_decisions.length ? d.open_decisions.map((o) => el("div", { class: "item" },
+      el("header", null, el("strong", null, "Open question"), reviewButtons("entity", o.id, o.review)), (o.claims.text || []).map((c) => [c.value, c.evidence.map(quoteBox)]),
+      el("p", null, "Owner: ", value(o, "owner") || el("span", { class: "notstated" }, "not stated")))) : el("p", null, "None stated."));
 }
-function rejectedView(panel) {
+function rejectedContent() {
   const d = state.doc;
-  panel.append(el("p", { class: "muted" }, "Proposals the verifier refused. None of them is in the context."),
-    d.rejected.length ? table(["Reason", "Proposal", "Source unit"], d.rejected.map((r) => el("tr", null, el("td", null, r.reason), el("td", null, el("code", null, JSON.stringify(r.proposal))), el("td", null, r.source_unit ? r.source_unit.split(":").slice(1).join(":") : "")))) : el("p", null, "Nothing was rejected."));
+  return [el("p", { class: "muted" }, "Proposals the checker refused. None of them is in the results."),
+    d.rejected.length ? table(["Reason", "Proposal", "Passage"], d.rejected.map((r) => el("tr", null, el("td", null, r.reason), el("td", null, el("code", null, JSON.stringify(r.proposal))), el("td", null, r.source_unit ? r.source_unit.split(":").slice(1).join(":") : "")))) : el("p", null, "Nothing was rejected.")];
 }
 async function sourcesView(panel) {
   const d = state.doc;
   const select = el("select", null, d.sources.filter((s) => s.role === "document").map((s) => el("option", { value: s.artifact_id }, s.filename)));
   const body = el("div", { class: "diagram" });
   if (state.highlight) select.value = state.highlight.artifact_id;
-  panel.append(el("label", null, "Document", select), body);
+  put(panel, el("details", { open: !state.highlight }, el("summary", null, "Files and how much of each was used"),
+      table(["File", "Type", "Passages", "Used in a fact", "Not processed", "Tables"], d.coverage.map((c) => { const s = d.sources.find((x) => x.artifact_id === c.artifact_id) || {};
+        return el("tr", null, el("td", null, c.filename), el("td", null, s.doc_type && state.config ? state.config.doc_types[s.doc_type] || s.doc_type : ""), el("td", null, c.units),
+          el("td", null, c.units_with_a_record), el("td", null, c.units_unprocessed), el("td", null, c.tables_found)); }))),
+    d.source_authority.records.length ? el("details", null, el("summary", null, "Document status (approved, draft, withdrawn)"), table(["File", "Scope", "Status", "Effect", "Evidence"],
+      d.source_authority.records.map((r) => el("tr", null, el("td", null, r.filename), el("td", null, r.scope + (r.section ? ": " + r.section : "")), el("td", null, r.status),
+        el("td", null, badge(r.effect, r.effect === "excluded" ? "missing" : r.effect === "unknown" ? "inferred" : "stated", true)), el("td", null, r.evidence ? quoteBox(r.evidence) : "no status statement found"))))) : null,
+    d.source_authority.excluded.length ? el("details", null, el("summary", null, `Left out because of document status (${d.source_authority.excluded.length})`), table(["Item", "Quote"],
+      d.source_authority.excluded.map((x) => el("tr", null, el("td", null, `${x.entity} (${x.field})`), el("td", null, x.quote))))) : null,
+    el("h3", null, "Read a document"), el("label", null, "Document", select), body);
   async function load() {
     const data = await api("GET", `applications/${enc(state.app)}/source/${select.value}`);
     fill(body, "");
@@ -503,14 +654,14 @@ async function sourcesView(panel) {
       if (h && h.block_id === block.id) {
         pre.append(text.slice(0, h.start)); focus = el("mark", { class: "focus" }, text.slice(h.start, h.end)); pre.append(focus, text.slice(h.end));
       } else pre.append(text);
-      body.append(pre);
+      put(body, pre);
     }
     if (focus) focus.scrollIntoView({ block: "center" });
   }
   select.addEventListener("change", () => { state.highlight = null; load(); });
   await load();
 }
-function jsonView(panel) {
+function jsonContent() {
   const text = JSON.stringify(state.doc, null, 2), lines = text.split("\n");
   const out = el("pre", { class: "json" }, text), found = el("div", { class: "muted" });
   const search = el("input", { type: "text", placeholder: "Search the JSON", "aria-label": "Search the JSON" });
@@ -522,24 +673,25 @@ function jsonView(panel) {
     out.textContent = hits.slice(0, 300).map(([n, l]) => `${n}: ${l}`).join("\n");
   });
   const copy = el("button", { type: "button", onclick: async () => { await navigator.clipboard.writeText(text); copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy"), 1500); } }, "Copy");
-  panel.append(el("div", { class: "row" }, search, copy), found, out);
+  return [el("div", { class: "row" }, search, copy), found, out];
 }
 
 // ---------- wiring ----------
 window.addEventListener("DOMContentLoaded", async () => {
   window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", htmlLabels: false, flowchart: { htmlLabels: false }, theme: "neutral" });
-  $("upload").addEventListener("click", upload);
-  $("app-name").addEventListener("change", () => { state.app = $("app-name").value.trim() || null; refreshPreview(); });
-  $("process").addEventListener("click", process);
-  $("consent").addEventListener("change", showEstimate);
-  document.querySelectorAll("input[name=mode]").forEach((r) => r.addEventListener("change", showEstimate));
-  $("app-list").addEventListener("change", (e) => e.target.value && useApp(e.target.value));
-  $("delete-app").addEventListener("click", async () => {
-    if (!state.app || !confirm(`Delete "${state.app}", its runs, review decisions and cached model answers? This cannot be undone.`)) return;
-    await api("DELETE", `applications/${enc(state.app)}`);
-    state.app = null; state.doc = null; $("results").hidden = true; $("app-name").value = ""; state.preview = null; renderWizard(); await loadApps();
+  const settings = await api("GET", "settings").catch(() => ({ dev: false }));
+  state.dev = !!settings.dev;
+  state.config = await api("GET", "phases");
+  const toggle = $("review-mode");
+  toggle.checked = state.reviewMode; toggle.setAttribute("aria-checked", String(state.reviewMode));
+  toggle.addEventListener("change", () => {
+    state.reviewMode = toggle.checked; toggle.setAttribute("aria-checked", String(toggle.checked));
+    sessionStorage.setItem("reviewMode", toggle.checked ? "1" : "0");
+    if (!$("screen-results").hidden && state.doc) render();
   });
-  await loadConfig();
-  await loadApps();
-  renderWizard();
+  $("help").addEventListener("click", () => $("legend-dialog").showModal());
+  $("next").addEventListener("click", goNext);
+  $("back").addEventListener("click", goBack);
+  window.addEventListener("hashchange", route);
+  await route();
 });

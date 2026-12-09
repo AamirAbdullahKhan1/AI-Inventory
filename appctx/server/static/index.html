@@ -7,72 +7,62 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <h1>Application Context</h1>
-  <p class="sub">Facts from your design documents, each with the exact words they came from. Everything is unreviewed until a person decides.</p>
+  <div class="brand">
+    <a href="#/" class="home-link">Application Context</a>
+    <span class="sub">Facts from your documents, each with the exact words it came from.</span>
+  </div>
+  <div class="top-actions">
+    <label class="switch"><input id="review-mode" type="checkbox" role="switch"> Review mode</label>
+    <button id="help" type="button" class="help" aria-label="What the labels mean" title="What the labels mean">?</button>
+  </div>
 </header>
-<main>
-  <section id="setup" class="card" aria-labelledby="setup-h">
-    <h2 id="setup-h">1. Application and phase</h2>
-    <div class="row">
-      <label>Application name <input id="app-name" type="text" autocomplete="off" maxlength="80"></label>
-      <label>Open an existing one <select id="app-list"><option value="">(choose)</option></select></label>
+<main id="main" tabindex="-1">
+  <section id="screen-apps" class="screen" hidden aria-labelledby="apps-h">
+    <div class="row between">
+      <h1 id="apps-h">Applications</h1>
+      <a class="button primary" href="#/new">New application</a>
     </div>
-    <fieldset id="phase-box" class="phases">
-      <legend>Which phase is the application in? The phase decides which documents are needed and what the analysis looks for.</legend>
-      <div id="phase-options" class="phase-options"></div>
-    </fieldset>
-
-    <h2>2. Documents this phase needs</h2>
-    <p class="muted">Missing documents never block a run. They leave the output sections that depend on them thin, and the gaps are listed.</p>
-    <div id="checklist" class="checklist"></div>
-
-    <h2>3. Upload and confirm document types</h2>
-    <div class="row">
-      <label>Documents (.docx .pdf .md .txt .mmd .drawio .xml .png .jpg .svg)
-        <input id="files" type="file" multiple accept=".docx,.pdf,.md,.txt,.mmd,.drawio,.xml,.png,.jpg,.jpeg,.svg"></label>
-      <button id="upload" type="button">Upload files</button>
-    </div>
-    <p class="muted">Each file's type is detected from its content (title, document-control table, headings and wording), not its name. Check it and correct it if needed.</p>
-    <div id="file-table"></div>
-
-    <h2>4. Coverage preview and processing</h2>
-    <div id="coverage-preview"></div>
-    <div id="phase-warnings"></div>
-    <h3>Model</h3>
-    <div class="row">
-      <label><input type="radio" name="mode" value="fake" checked> Offline demo (scripted replies, no network)</label>
-      <label><input type="radio" name="mode" value="replay"> Replay (cached answers only)</label>
-      <label><input type="radio" name="mode" value="live"> Live model</label>
-      <label><input type="radio" name="mode" value="off"> No model (parse only)</label>
-    </div>
-    <div id="live-box" class="warn" hidden>
-      <p id="estimate"></p>
-      <div class="row">
-        <label>Max model calls <input id="max-calls" type="number" min="1"></label>
-        <label>Max input tokens <input id="max-input" type="number" min="1"></label>
-        <label>Max output tokens <input id="max-output" type="number" min="1"></label>
-      </div>
-      <p id="limit-note" class="muted"></p>
-      <label><input id="consent" type="checkbox"> I consent to sending these documents to the configured model service.</label>
-    </div>
-    <label class="inline"><input id="store-prompts" type="checkbox"> Keep full prompts in the local cache (off: only responses are kept)</label>
-    <div class="row"><button id="process" type="button" class="primary">Process</button><span id="run-status" role="status"></span></div>
-    <pre id="log" class="log" hidden></pre>
+    <div id="app-cards" class="cards"></div>
   </section>
 
-  <section id="results" class="card" hidden>
-    <div class="row between">
-      <h2>Results</h2>
-      <div>
-        <a id="download" class="button" href="#">Download JSON</a>
-        <button id="delete-app" type="button" class="danger">Delete application</button>
-      </div>
+  <section id="screen-new" class="screen" hidden aria-labelledby="new-h">
+    <h1 id="new-h">New analysis</h1>
+    <ol id="stepper" class="stepper" aria-label="Steps"></ol>
+    <div id="step-body" class="card"></div>
+    <div class="row between nav-row">
+      <button id="back" type="button">Back</button>
+      <span id="step-note" class="muted" role="status"></span>
+      <button id="next" type="button" class="primary">Next</button>
     </div>
-    <div role="tablist" id="tabs" aria-label="Result sections"></div>
-    <div id="panel" role="tabpanel" tabindex="0"></div>
+  </section>
+
+  <section id="screen-results" class="screen" hidden aria-labelledby="res-h">
+    <div class="row between">
+      <h1 id="res-h">Results</h1>
+      <a id="res-new" class="button" href="#/new">New analysis</a>
+    </div>
+    <div class="results-layout">
+      <nav id="res-nav" class="side-nav" aria-label="Result sections"></nav>
+      <div id="panel" class="card panel" tabindex="-1"></div>
+    </div>
   </section>
 </main>
+<dialog id="legend-dialog" aria-labelledby="legend-h">
+  <h2 id="legend-h">What the labels mean</h2>
+  <ul class="plain legend-list">
+    <li><span class="badge stated">Stated in documents</span> The documents say it; the exact words are shown next to it.</li>
+    <li><span class="badge inferred">Inferred (rule shown)</span> Worked out from what the documents say, by a named rule. The rule and its sources are shown.</li>
+    <li><span class="badge missing">Not stated</span> Expected but not found in any document. It is listed so someone can answer it.</li>
+    <li><span class="badge unverified">Unverified</span> A connection the model proposed that the wording does not clearly support.</li>
+    <li><span class="badge human">Confirmed by a person</span> A reviewer's decision, never mixed with document facts.</li>
+    <li><strong>Passage</strong>: a sentence, list item or table cell of a document. Every fact points to one.</li>
+    <li><strong>Fact</strong>: one statement about one thing, with its quote.</li>
+    <li><strong>Review mode</strong>: shows Confirm, Reject and Edit buttons. Everything starts unreviewed.</li>
+  </ul>
+  <form method="dialog"><button type="submit" class="primary">Close</button></form>
+</dialog>
 <script src="/static/vendor/mermaid.min.js"></script>
 <script src="/static/app.js"></script>
 </body>

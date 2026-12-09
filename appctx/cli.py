@@ -93,6 +93,7 @@ def parser():
 
     sv = sub.add_parser("serve", help="start the local web app on 127.0.0.1")
     sv.add_argument("--port", type=int, default=8765)
+    sv.add_argument("--dev", action="store_true", help="open the Advanced settings by default (for developers)")
     return top
 
 
@@ -255,7 +256,7 @@ def main(argv=None):
             print(f"deleted; {Cache(Path(args.data_dir) / 'cache').delete_for(set(removed))} cached answer(s) removed")
         elif args.command == "serve":
             from .server import serve
-            serve(args.data_dir, args.port)
+            serve(args.data_dir, args.port, args.dev)
     except ModelError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

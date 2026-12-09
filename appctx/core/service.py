@@ -172,6 +172,7 @@ def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of
         meta["limits"] = chosen
         meta.update(phase_meta)
         meta["cost"] = limits.cost(usage["prompt_tokens"], usage["completion_tokens"]) if mode == "live" else None
+        store.event(run_id, "stage: diagrams and self-check")
         meta["diff"] = diff(store.load_results(previous["id"]), results) if previous else None
         store.save_results(run_id, app["id"], results)
         doc = finalise(store, app, results, meta, mode, store.reviews(app["id"]))

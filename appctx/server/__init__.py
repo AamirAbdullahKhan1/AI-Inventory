@@ -25,7 +25,7 @@ class Problem(Exception):
         self.status, self.message = status, message
 
 
-def make_handler(data_dir, port):
+def make_handler(data_dir, port, dev=False):
     store = service.open_store(data_dir)
     store.fail_stale_runs()
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -107,6 +107,8 @@ def make_handler(data_dir, port):
                 limits = load_limits(service.ROOT)
                 return self.json(200, {"defaults": limits.defaults(), "ceilings": limits.ceilings, "priced": limits.priced,
                                        "session": {**store.session_usage(), "limit": SESSION_INPUT_LIMIT}})
+            if method == "GET" and parts == ["settings"]:
+                return self.json(200, {"dev": dev})
             if method == "GET" and parts == ["phases"]:
                 from ..core.phases import load_config
                 config = load_config()
@@ -123,8 +125,10 @@ def make_handler(data_dir, port):
                 rows = []
                 for app in store.applications():
                     run = store.latest_run(app["id"], finished_only=False)
+                    done = store.latest_run(app["id"])
                     rows.append({"name": app["name"], "latest_run": run["id"] if run else None, "status": run["status"] if run else None,
-                                 "phase": service.get_phase(store, app)})
+                                 "phase": service.get_phase(store, app), "has_results": done is not None,
+                                 "last_run_at": (run.get("finished") or run.get("started")) if run else None})
                 return self.json(200, rows)
             if method == "POST" and parts == ["upload"]:
                 name, filename = query.get("application", "").strip(), Path(query.get("filename", "")).name
@@ -274,8 +278,8 @@ def make_handler(data_dir, port):
     return Handler
 
 
-def serve(data_dir, port=8765):
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(data_dir, port))
+def serve(data_dir, port=8765, dev=False):
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(data_dir, port, dev))
     print(f"Application Context on http://127.0.0.1:{port}/  (Ctrl+C to stop)")
     try:
         server.serve_forever()

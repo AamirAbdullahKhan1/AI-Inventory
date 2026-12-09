@@ -111,6 +111,7 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         passes.inventory(gateway, doc, index, parts)
         passes.fields(gateway, doc, index, parts)
         log(f"{ledger['artifact']['filename']}: {len(doc.entities)} entities, {len(doc.rejected)} rejected")
+    log("stage: checking evidence and merging")
     entities, suggestions = merge(app["name"], docs)
     dropped = apply_authority(entities, excluded, index)
     if modeled:
