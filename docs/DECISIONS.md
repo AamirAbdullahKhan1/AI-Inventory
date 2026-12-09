@@ -103,3 +103,15 @@ Each entry is one decision. Newest at the bottom.
   analysed with the reason and the run is `partial`, never a crash. Truncation splits the section (fake replies can script both for testing).
 - **API 400 messages** name the setting to change (`AZURE_OPENAI_REASONING_EFFORT`, `AZURE_OPENAI_API_VERSION`), with keys redacted before parsing.
 - **Fake completion tokens** are estimated from the scripted reply size so run lines are never "0 out".
+- **PDF layout (M4).** A PDF page is read from text positions and fonts (pypdf visitor, `ledger/pdflayout.py`): lines are grouped by
+  vertical position; the body font is the most common size in the whole document; lines larger than ~1.15x, or bold and short, are
+  headings; a vertical gap over ~1.45 line pitches, a list marker or a style change ends a paragraph; running header/footer lines (small text
+  at the page edge) are kept with origin header/footer; consecutive lines with two or more column-aligned cells become a table (bold first row =
+  header). Block text is synthesised (lines joined with newlines, cells with " | ") so unit offsets stay exact. Any failure falls back to plain
+  text chunks for that page.
+- **Diagram shapes (M4).** Only for elements that no document text names: draw.io `shape=cylinder*` and Mermaid `[( )]` = data_store,
+  `umlActor` and `(( ))` = actor, `shape=process` = integration, else component. Recorded as an `inferred` `type` claim with rule `diagram_shape`.
+  A name that matches a text entity keeps the text entity's type.
+- **Document status (M4).** Status is read deterministically (no model) from a "Status" row/column in a document-control table
+  (either orientation), or a short "Status: X" line in body, header or footer. Matching uses the leading words: "Approved for build" is
+  approved, "Draft v0.3" is a draft, "not approved" is excluded.

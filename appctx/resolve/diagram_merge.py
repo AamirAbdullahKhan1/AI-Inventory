@@ -47,7 +47,13 @@ def merge_diagrams(application, ledgers, entities, relationships, names):
                 evidence = point(aid, node["id"], node["label"])
                 entity = find_entity(entities, node["label"])
                 if entity is None:
-                    entity = ids.new_entity(application, "component", node["label"])
+                    kind = node.get("shape_type") or "component"
+                    entity = ids.new_entity(application, kind, node["label"])
+                    if node.get("shape_type"):
+                        ids.add_claim(entity, "type", ids.claim(
+                            kind, "inferred", evidence=[], extractor="parser", rule="diagram_shape",
+                            inferred_from=[f"{aid}:{node['id']}"],
+                            note=f"drawn as a {kind.replace('_', ' ')} shape ({node['shape'][:40]}); no document text names this element"))
                     entity["source"] = "diagram_only"
                     entity["sources"] = [aid]
                     entities[entity["id"]] = entity

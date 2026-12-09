@@ -8,6 +8,7 @@ from ..extract import verify
 INCLUDED = {"approved", "final", "baselined", "current", "released", "accepted", "signed off", "active"}
 EXCLUDED = {"draft", "superseded", "unapproved", "obsolete", "deprecated", "withdrawn", "retired", "rejected", "not yet effective"}
 STATUS_WORD = "|".join(sorted(INCLUDED | EXCLUDED, key=len, reverse=True))
+STATUS_INLINE = re.compile(r"(?:document\s+|doc\s+)?status\s*[:\-–—]\s*(?P<s>[A-Za-z]+(?: [A-Za-z]+){0,3})", re.I)
 DOC_STATUS = re.compile(rf"^\W*(?:document\s+)?status\W*[:\-]?\s*(?P<s>{STATUS_WORD}|[A-Za-z ]{{3,30}})\W*$", re.I)
 SECTION_NOTE = re.compile(rf"\bthis\s+(?P<scope>section|document|page)\s+(?:is|has been|was)\s+(?:now\s+)?(?:marked\s+as\s+)?(?P<s>{STATUS_WORD})\b", re.I)
 EFFECTIVE = re.compile(r"\b(?:effective|applies|takes effect)\s+(?:from|on|as of)\s+(?P<d>\d{4}-\d{2}-\d{2})", re.I)
@@ -28,11 +29,11 @@ def parse_date(text):
 
 
 def effect_of(status):
-    status = status.lower().strip()
-    if status in INCLUDED:
-        return "included"
-    if status in EXCLUDED:
-        return "excluded"
+    """Included / excluded by the leading words of the status ('Approved for build' is approved; 'Draft v0.3' is a draft)."""
+    status = " ".join(status.lower().split())
+    for words, result in ((("not approved", "not yet approved", "not yet effective"), "excluded"), (EXCLUDED, "excluded"), (INCLUDED, "included")):
+        if any(status == w or status.startswith(w + " ") for w in words):
+            return result
     return "unknown"
 
 
@@ -45,10 +46,15 @@ def analyse(index, ledger, as_of):
     for number, unit in enumerate(units):
         text = " ".join(unit["text"].split())
         status, scope = None, None
-        if unit["origin"] == "table_cell" and text.lower() in ("status", "document status") and number + 1 < len(units) \
-                and units[number + 1].get("row") == unit.get("row") and units[number + 1]["block_id"] == unit["block_id"]:
-            status, scope, source = " ".join(units[number + 1]["text"].split()), "document", units[number + 1]
-        elif unit["origin"] in ("body", "header", "footer") and (m := DOC_STATUS.match(text)) and len(text) < 60:
+        block = blocks[unit["block_id"]]
+        if unit["origin"] == "table_cell" and text.lower() in ("status", "document status", "doc status"):
+            in_header = unit.get("row") in block["metadata"].get("header_rows", [])
+            target = next((u for u in units if u["block_id"] == unit["block_id"] and
+                           ((in_header and u.get("column") == unit.get("column") and u.get("row") == unit.get("row") + 1) or
+                            (not in_header and u.get("row") == unit.get("row") and u.get("column") == unit.get("column") + 1))), None)
+            if target is not None:
+                status, scope, source = " ".join(target["text"].split()), "document", target
+        elif unit["origin"] in ("body", "header", "footer") and len(text) < 140 and (m := STATUS_INLINE.search(text)):
             status, scope, source = m["s"], "document", unit
         elif (m := SECTION_NOTE.search(text)):
             status, scope, source = m["s"], ("document" if m["scope"].lower() == "document" else "section"), unit

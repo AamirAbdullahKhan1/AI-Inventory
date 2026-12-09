@@ -14,6 +14,26 @@ SKIP = re.compile(r"^\s*(?:flowchart|graph|subgraph|end\b|classDef|class\b|style
 MAX_BYTES = 2_000_000
 
 
+MERMAID_SHAPES = {"[(": "data_store", "((": "actor"}
+
+
+def shape_type(format_name, shape):
+    """Entity type suggested by a node's drawn shape, or None. Rule 'diagram_shape': cylinder = data store, stick figure = actor,
+    process box = integration. Only used when no document text names the element."""
+    if not shape:
+        return None
+    if format_name == "mermaid":
+        return MERMAID_SHAPES.get(shape)
+    style = shape.lower()
+    if "shape=cylinder" in style:
+        return "data_store"
+    if "umlactor" in style or "shape=actor" in style:
+        return "actor"
+    if "shape=process" in style:
+        return "integration"
+    return None
+
+
 def clean(label):
     label = html.unescape(re.sub(r"<[^>]+>", " ", label or ""))
     return " ".join(label.strip().strip('"').split())
@@ -53,6 +73,7 @@ def parse_mermaid(text):
             pos = arrow.end()
     for node in nodes.values():
         node["label"] = node["label"] or node["key"]
+        node["shape_type"] = shape_type("mermaid", node["shape"])
     return {"nodes": list(nodes.values()), "edges": edges}
 
 
@@ -79,7 +100,8 @@ def parse_drawio(text):
     for cell in model.iter("mxCell"):
         cid, label = cell.get("id"), clean(cell.get("value"))
         if cell.get("vertex") == "1" and label:
-            node = {"id": f"n:{cid}", "key": cid, "label": label, "shape": None}
+            node = {"id": f"n:{cid}", "key": cid, "label": label, "shape": cell.get("style")}
+            node["shape_type"] = shape_type("drawio", node["shape"])
             nodes.append(node)
             by_id[cid] = node
     counts = {}

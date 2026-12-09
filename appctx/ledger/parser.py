@@ -416,6 +416,11 @@ def pdf(data, ledger):
         raise ValueError("PDF input is disabled: the pypdf package is not installed.") from error
     reader = PdfReader(BytesIO(data))
     ledger.artifact["page_count"] = len(reader.pages)
+    try:
+        from .pdflayout import document_base
+        base = document_base(reader.pages)
+    except Exception:
+        base = 10.0
     for number, page in enumerate(reader.pages, 1):
         try:
             text = page.extract_text() or ""
@@ -424,6 +429,15 @@ def pdf(data, ledger):
         if len(text.strip()) < 20:
             ledger.artifact["unread_pages"].append({"page": number, "note": "almost no text layer (probably scanned); OCR is not enabled"})
             continue
+        before = len(ledger.blocks), len(ledger.units), list(ledger.headings)
+        try:
+            from .pdflayout import page_to_blocks
+            if page_to_blocks(page, number, ledger, float(page.mediabox.height), base):
+                continue
+        except Exception:        # layout analysis is best effort: fall back to plain text chunks for this page
+            pass
+        del ledger.blocks[before[0]:], ledger.units[before[1]:]
+        ledger.headings[:] = before[2]
         for chunk in re.split(r"\n\s*\n", text):
             if chunk.strip():
                 pdf_chunk(chunk.strip("\n"), ledger, number)
