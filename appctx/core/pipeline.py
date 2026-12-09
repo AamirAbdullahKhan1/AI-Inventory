@@ -46,6 +46,14 @@ def apply_authority(entities, excluded_units, index):
                 del entity["claims"][field]
         if not any(c["evidence"] for cs in entity["claims"].values() for c in cs):
             del entities[entity["id"]]      # only placeholders (missing claims) remain: nothing of it is in an included source
+    # Text under an excluded status is listed too, whether or not a claim was taken from it: the reader must see what was left out.
+    listed = {d["unit_id"] for d in dropped}
+    for unit_id in sorted(excluded_units - listed):
+        unit = index.units.get(unit_id)
+        if unit is None or unit["kind"] == "heading" or unit["origin"] not in ("body", "table_cell", "text_box"):
+            continue
+        dropped.append({"entity": "Excluded text", "type": "text", "field": "not extracted", "value": None,
+                        "artifact_id": index.artifact_of(unit_id), "unit_id": unit_id, "quote": unit["text"]})
     return dropped
 
 

@@ -115,3 +115,15 @@ Each entry is one decision. Newest at the bottom.
 - **Document status (M4).** Status is read deterministically (no model) from a "Status" row/column in a document-control table
   (either orientation), or a short "Status: X" line in body, header or footer. Matching uses the leading words: "Approved for build" is
   approved, "Draft v0.3" is a draft, "not approved" is excluded.
+
+## M4 Case 1 rounds (fixes by cause; no rule or prompt mentions a test-pack entity)
+- **Verifier, table labels.** The prompt shows a table cell as `{Heading} text`; models copied the label into quotes and 60 field proposals were rejected. `verify.locate` now drops a leading `{label}` or `(comment)` marker and requires the rest to appear exactly; the prompt also says labels are not part of the text.
+- **Verifier, unit references.** Models cited `1` for `u1` and 48 proposals were rejected. `Section.resolve` accepts `u3`, `U3`, `[u3]`, `3`.
+- **Selfcheck.** A stated short value (an id such as `F5`) equal to its whole quote is accepted; this was failing runs.
+- **Cue rules.** An open decision outranks `can/may` in one sentence ("... can ... is still to be decided" is undecided). Metrics: `reply/respond ... within N s` with an optional percentile gives `pNN response time <=`; an availability figure with no operator is `>=`; `support N concurrent X` is `>=`.
+- **Section/table structure.** A requirement in a table cell takes its id from the first column of the row. A numbered rule (`BR-`) is accepted without if/when wording (condition recorded as `missing`).
+- **Source authority.** Text under an excluded status is listed even when no claim was taken from it. Status is also read from a heading ending in a parenthesised status ("(not yet approved)") and from a lead-in ("Proposed, not yet approved: ..."); "proposed" counts as not approved.
+- **Merge.** A trailing acronym in a name (`Full Name (ABC)`) becomes an alias; an acronym defined in a document becomes an alias of the named entity even when it is not an entity itself. Acronyms match as whole words, exact case.
+- **Prompt (inventory).** Stricter definitions: actor is a role of person (not a team or owner); integration excludes platform products the system is built on; a model named only as what a component runs on is a field, not a component; agent tools are AI components; a client/adapter of a named external system is that system; a numbered requirement stays a requirement even when undecided.
+- **Conflict rule.** `human_approval` compares only amounts and required/not-required; `autonomy` only compares stated (rule-classified) values, not model paraphrases. Wording differences are not conflicts.
+- **Not fixed (key judgement or model variance):** data entities (key lists one), feature groupings and extra BRD/PRD requirements (true statements outside the key), Prompt Library typed as data store, a duplicate `Payments Hub` typed also as integration, `reads_from` vs `retrieves_from` wording.

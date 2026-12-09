@@ -30,7 +30,8 @@ def modality(text):
     if negated:
         word = re.match(r"[A-Za-z']+", negated[0])[0].lower()
         return {"should": "should", "may": "may", "can": "may"}.get(word, "must"), negated[0], negated.start(), negated.end()
-    return first(MODAL, text)
+    undecided = first(MODAL[-1:], text)         # an open decision outranks a modal word in the same sentence ("can ... is still to be decided")
+    return undecided or first(MODAL, text)
 
 
 def polarity(text):
@@ -101,8 +102,32 @@ OPERATORS = {"under": "<", "below": "<", "less than": "<", "within": "<=", "no m
              "greater than": ">", ">": ">"}
 
 
+REPLY_WITHIN = re.compile(r"\b(?:repl(?:y|ies)|respon(?:d|ds|se|ses)|answer(?:s)?|return(?:s)?|complet(?:e|es)|load(?:s)?)\b[^.]{0,40}?\bwithin\s+(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>ms|milliseconds?|seconds?|s)(?!\w)", re.I)
+CAPACITY = re.compile(r"\b(?:support|handle|serve)s?\s+(?:at least\s+|up to\s+)?(?P<value>\d[\d,]*)\s+(?P<name>concurrent(?:\s+(?!(?:at|during|in|for|per|on|with|and|of|to)\b)[A-Za-z]+){1,3})(?=[\s.,;]|$)", re.I)
+
+
+def percentile_label(text, base):
+    match = re.search(r"\b(\d{2}(?:\.\d)?)(?:st|nd|rd|th)\s+percentile\b|\bp(\d{2}(?:\.\d)?)\b", text, re.I)
+    return f"p{match[1] or match[2]} {base}" if match else base
+
+
 def metric(text):
     """A measurable target stated in the text, e.g. p95 response time under 2 s. Returns (dict, start, end) or None."""
+    reply = REPLY_WITHIN.search(text)
+    if reply:
+        unit = "s" if reply["unit"].lower().startswith("second") or reply["unit"].lower() == "s" else reply["unit"].lower()
+        span = re.search(r"within\s+\d+(?:\.\d+)?\s*\w+", text[reply.start():], re.I)
+        start = reply.start() + span.start()
+        end = reply.end()
+        percentile = re.search(r"\bat the \d{2}(?:\.\d)?(?:st|nd|rd|th) percentile\b", text[end:], re.I)
+        if percentile:
+            end += percentile.end()
+        return ({"name": percentile_label(text, "response time"), "operator": "<=", "value": reply["value"], "unit": unit}, start, end)
+    capacity = CAPACITY.search(text)
+    if capacity:
+        name = " ".join(capacity["name"].lower().split())
+        return ({"name": name, "operator": ">=", "value": capacity["value"].replace(",", ""), "unit": name.split()[-1]},
+                capacity.start("value"), capacity.end())
     name = METRIC_NAME.search(text)
     if not name:
         return None
@@ -112,7 +137,8 @@ def metric(text):
     label = " ".join(name[0].lower().split())
     label = "availability" if label.startswith("availab") else label
     unit = "s" if value["unit"].lower().startswith("second") else value["unit"].lower()
-    return ({"name": label, "operator": OPERATORS.get((value["op"] or "").lower(), "="), "value": value["value"], "unit": unit},
+    default = ">=" if label == "availability" else "="        # an availability figure is a floor unless the text says otherwise
+    return ({"name": label, "operator": OPERATORS.get((value["op"] or "").lower(), default), "value": value["value"], "unit": unit},
             name.start(), value.end())
 
 

@@ -33,6 +33,20 @@ def locate(unit, quote):
     quote = quote.strip()
     if not quote:
         return None
+    found = _locate(unit, quote)
+    if found is None:
+        # The prompt shows a table cell as "{Header} text" and a comment as "(comment) text"; a model that copies the label along
+        # with the text still quoted a real span. Drop the label and require the rest to appear exactly.
+        stripped = LABEL.sub("", quote, count=1).strip()
+        if stripped and stripped != quote:
+            found = _locate(unit, stripped)
+    return found
+
+
+LABEL = re.compile(r"^(?:\{[^{}\n]{1,60}\}|\((?:comment|header|footer|footnote)\))\s*")
+
+
+def _locate(unit, quote):
     at = unit["text"].find(quote)
     if at >= 0:
         return unit["start"] + at, unit["start"] + at + len(quote)
@@ -46,6 +60,9 @@ def locate_name(unit, name):
     name = name.strip()
     if len(name) < 2:
         return None
+    if name.isupper() and " " not in name and len(name) <= 8:      # an acronym: whole word, exact case ("CO" is not inside "Coordinates")
+        match = re.search(r"(?<![A-Za-z0-9])" + re.escape(name) + r"(?![A-Za-z0-9])", unit["text"])
+        return (unit["start"] + match.start(), unit["start"] + match.end()) if match else None
     at = unit["text"].find(name)
     if at < 0:
         match = re.search(r"\s+".join(re.escape(part) for part in name.split()), unit["text"], re.I)
@@ -74,7 +91,7 @@ def unit_evidence(index, unit, quote=None):
 def value_in_quote(value, quote):
     """A stated free-text value must appear in its quote after whitespace and case normalisation."""
     clean = squash(value)
-    return len(clean) >= MIN_VALUE and clean in squash(quote)
+    return clean in squash(quote) and (len(clean) >= MIN_VALUE or clean == squash(quote))
 
 
 def check_evidence(index, point):

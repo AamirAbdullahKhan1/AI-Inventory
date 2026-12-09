@@ -60,6 +60,8 @@ def absorb_acronyms(application, docs, merged):
                 for kind in {e["type"] for e in merged.values()}:
                     long_entity = merged.get(ids.entity_id(application, kind, match["full"]))
                     short_entity = merged.get(ids.entity_id(application, kind, match["short"]))
+                    if long_entity and not short_entity and match["short"] not in long_entity["aliases"]:
+                        long_entity["aliases"] = sorted(set(long_entity["aliases"]) | {match["short"]})     # defined in a document: a name for it
                     if long_entity and short_entity and long_entity is not short_entity:
                         for field, claims in short_entity["claims"].items():
                             for item in claims:

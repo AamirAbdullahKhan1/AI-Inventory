@@ -16,6 +16,13 @@ class Section:
     text: str = ""
     unit_map: dict = field(default_factory=dict)     # "u1" -> unit
 
+    def resolve(self, ref):
+        """The unit a model reply cites. Tolerates 'u3', 'U3', '[u3]', '3' and surrounding punctuation; nothing else."""
+        text = str(ref or "").strip().strip("[]()<>.,:;").strip().lower()
+        if text.isdigit():
+            text = "u" + text
+        return self.unit_map.get(text)
+
     def render(self):
         self.units = [e[0] for e in self.entries]
         self.unit_map, lines = {}, []

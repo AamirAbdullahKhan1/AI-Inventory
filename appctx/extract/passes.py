@@ -73,18 +73,22 @@ def authored_evidence(index, unit, authored_id):
 def inventory(gateway, doc, index, sections):
     def handle(section, data):
         for item in data["entities"]:
-            unit = section.unit_map.get(item["unit"])
+            unit = section.resolve(item["unit"])
             if unit is None:
                 doc.reject(item, "cited unit does not exist in the section")
                 continue
             if INJECTION.search(unit["text"]) and not verify.locate_name(unit, item["name"]):
                 doc.reject(item, "unit contains instruction-like text and the name is not in it", unit)
                 continue
-            span = verify.locate_name(unit, item["name"])
+            written, acronym = item["name"].strip(), None
+            trailing = TRAILING_ACRONYM.match(written)
+            if trailing:                                  # "Full Name (ABC)": the name is Full Name, ABC is an alias
+                written, acronym = trailing["full"].strip(), trailing["short"]
+            span = verify.locate_name(unit, written)
             if span is None:
                 doc.reject(item, "name does not appear in the cited unit", unit)
                 continue
-            entity = ids.new_entity(doc.application, item["type"], item["name"].strip())
+            entity = ids.new_entity(doc.application, item["type"], written)
             evidence = verify.evidence(index, unit, *span)
             entity["name"] = index.blocks[unit["block_id"]]["original_text"][span[0]:span[1]]
             found = doc.entities.get(entity["id"])
@@ -93,6 +97,8 @@ def inventory(gateway, doc, index, sections):
                 found["sources"] = [doc.aid]
                 ids.add_claim(found, "name", ids.stated(found["name"], evidence, "model", subject_link="model"))
                 found["_name_unit"] = unit["id"]
+            if acronym and acronym not in found["aliases"]:
+                found["aliases"] = sorted(set(found["aliases"]) | {acronym})
             if item.get("authored_id"):
                 proof = authored_evidence(index, unit, item["authored_id"])
                 if proof is None:
@@ -153,9 +159,25 @@ def add_field(doc, index, entity, field, unit, quote, value, link):
     ids.add_claim(entity, field, ids.stated(value, evidence, "model", note=note, subject_link=link))
 
 
+TRAILING_ACRONYM = re.compile(r"^(?P<full>.+?)\s*\((?P<short>[A-Z][A-Za-z0-9]{1,8})\)$")
+
+
 def lead_id(unit):
     match = ID_PATTERN.match(re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", unit["text"]).strip())
     return match[0] if match else None
+
+
+def row_id(index, unit):
+    """An identifier in the first column of the table row a cell belongs to (a requirements table: ID | Requirement | ...)."""
+    if unit.get("row") is None or unit.get("column") in (None, 0):
+        return None
+    block = index.blocks[unit["block_id"]]
+    if unit["row"] in block["metadata"].get("header_rows", []):
+        return None
+    for other in row_units(index, unit):
+        if other.get("column") == 0:
+            return lead_id(other) if len(other["text"].strip()) <= 24 else None
+    return None
 
 
 def add_requirement(doc, index, item, unit, kind):
@@ -164,7 +186,7 @@ def add_requirement(doc, index, item, unit, kind):
     if item["quote"].strip() and verify.locate(unit, item["quote"]) is None:
         doc.reject(item, "quote does not appear in the cited unit", unit)
         return None
-    authored = lead_id(unit)
+    authored = lead_id(unit) or row_id(index, unit)
     name = authored or " ".join(text.split())
     entity = ids.new_entity(doc.application, "requirement", name, authored_id=authored,
                             display_name=None if authored else (name[:60] + ("..." if len(name) > 60 else "")))
@@ -209,7 +231,7 @@ def fields(gateway, doc, index, sections):
     def handle(section, data):
         entities = {ref: doc.entities[eid] for ref, eid in doc.refs.items()}
         for item in data["items"]:
-            unit = section.unit_map.get(item["unit"])
+            unit = section.resolve(item["unit"])
             if unit is None:
                 doc.reject(item, "cited unit does not exist in the section")
                 continue
@@ -250,18 +272,26 @@ def fields(gateway, doc, index, sections):
                                                                          rule="pronoun_refers_to_previous_unit",
                                                                          inferred_from=[ev["unit_id"]], subject_link="adjacent"))
             elif kind == "business_rule":
-                parts = cues.business_rule(unit["text"])
-                if parts is None:
+                authored = lead_id(unit) or row_id(index, unit)
+                body = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", unit["text"]).strip()
+                if authored and body.startswith(authored):
+                    body = body[len(authored):].lstrip(" :.-")
+                parts = cues.business_rule(body)
+                numbered_rule = authored is not None and re.match(r"BR(?![A-Za-z])", authored, re.I) is not None   # the document itself calls it a rule
+                if parts is None and not numbered_rule:
                     doc.reject(item, "sentence is not an if/when rule", unit)
                     continue
                 ev = verify.unit_evidence(index, unit)
-                name = " ".join(unit["text"].split())
-                entity = ids.new_entity(doc.application, "business_rule", name, display_name=name[:60])
+                name = authored or " ".join(unit["text"].split())
+                entity = ids.new_entity(doc.application, "business_rule", name, authored_id=authored, display_name=None if authored else name[:60])
                 if entity["id"] not in doc.entities:
                     entity["sources"] = [doc.aid]
                     ids.add_claim(entity, "text", ids.stated(unit["text"].strip(), ev, "parser"))
-                    ids.add_claim(entity, "condition", ids.stated(parts[0], verify.unit_evidence(index, unit, parts[0]), "rule"))
-                    ids.add_claim(entity, "outcome", ids.stated(parts[1], verify.unit_evidence(index, unit, parts[1]), "rule"))
+                    if parts:
+                        ids.add_claim(entity, "condition", ids.stated(parts[0], verify.unit_evidence(index, unit, parts[0]), "rule"))
+                        ids.add_claim(entity, "outcome", ids.stated(parts[1], verify.unit_evidence(index, unit, parts[1]), "rule"))
+                    else:
+                        ids.add_claim(entity, "condition", ids.missing(f"{unit['id']} is a numbered rule but has no if/when wording to split"))
                     doc.entities[entity["id"]] = entity
             elif kind == "acceptance_criterion":
                 authored = lead_id(unit)

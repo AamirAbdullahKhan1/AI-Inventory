@@ -6,9 +6,11 @@ import re
 from ..extract import verify
 
 INCLUDED = {"approved", "final", "baselined", "current", "released", "accepted", "signed off", "active"}
-EXCLUDED = {"draft", "superseded", "unapproved", "obsolete", "deprecated", "withdrawn", "retired", "rejected", "not yet effective"}
+EXCLUDED = {"proposed", "draft", "superseded", "unapproved", "obsolete", "deprecated", "withdrawn", "retired", "rejected", "not yet effective"}
 STATUS_WORD = "|".join(sorted(INCLUDED | EXCLUDED, key=len, reverse=True))
-STATUS_INLINE = re.compile(r"(?:document\s+|doc\s+)?status\s*[:\-–—]\s*(?P<s>[A-Za-z]+(?: [A-Za-z]+){0,3})", re.I)
+STATUS_INLINE = re.compile(r"\b(?:document\s+|doc\s+)?status\s*[:\-–—]\s*(?P<s>[A-Za-z]+(?: [A-Za-z]+){0,3})", re.I)
+HEADING_STATUS = re.compile(rf"\((?P<s>(?:not\s+(?:yet\s+)?approved|{STATUS_WORD}|proposed)[^)]{{0,40}})\)\s*$", re.I)
+LEAD_IN = re.compile(rf"^\W*(?P<s>proposed(?:,\s*not (?:yet )?approved)?|not (?:yet )?approved|{STATUS_WORD})\s*:\s+\S", re.I)
 DOC_STATUS = re.compile(rf"^\W*(?:document\s+)?status\W*[:\-]?\s*(?P<s>{STATUS_WORD}|[A-Za-z ]{{3,30}})\W*$", re.I)
 SECTION_NOTE = re.compile(rf"\bthis\s+(?P<scope>section|document|page)\s+(?:is|has been|was)\s+(?:now\s+)?(?:marked\s+as\s+)?(?P<s>{STATUS_WORD})\b", re.I)
 EFFECTIVE = re.compile(r"\b(?:effective|applies|takes effect)\s+(?:from|on|as of)\s+(?P<d>\d{4}-\d{2}-\d{2})", re.I)
@@ -30,7 +32,7 @@ def parse_date(text):
 
 def effect_of(status):
     """Included / excluded by the leading words of the status ('Approved for build' is approved; 'Draft v0.3' is a draft)."""
-    status = " ".join(status.lower().split())
+    status = " ".join(status.lower().replace(",", " ").split())
     for words, result in ((("not approved", "not yet approved", "not yet effective"), "excluded"), (EXCLUDED, "excluded"), (INCLUDED, "included")):
         if any(status == w or status.startswith(w + " ") for w in words):
             return result
@@ -56,6 +58,10 @@ def analyse(index, ledger, as_of):
                 status, scope, source = " ".join(target["text"].split()), "document", target
         elif unit["origin"] in ("body", "header", "footer") and len(text) < 140 and (m := STATUS_INLINE.search(text)):
             status, scope, source = m["s"], "document", unit
+        elif unit["kind"] == "heading" and (m := HEADING_STATUS.search(text)):
+            status, scope, source = m["s"], "section", unit
+        elif (m := LEAD_IN.match(text)):
+            status, scope, source = m["s"], "statement", unit
         elif (m := SECTION_NOTE.search(text)):
             status, scope, source = m["s"], ("document" if m["scope"].lower() == "document" else "section"), unit
         if status is None:
@@ -69,7 +75,9 @@ def analyse(index, ledger, as_of):
                         "status": status, "effect": effect, "evidence": verify.unit_evidence(index, source)})
         if scope == "document":
             doc_status_seen = True
-        if effect == "excluded":
+        if effect == "excluded" and scope == "statement":
+            excluded.add(source["id"])
+        elif effect == "excluded":
             for other in units:
                 if scope == "document" or blocks[other["block_id"]]["heading_path"][-1:] == section:
                     excluded.add(other["id"])
