@@ -12,9 +12,9 @@ verifier with rejected list, merge, conflicts, gaps, source authority, SQLite st
 compressed), `doc_vs_diagram` conflicts and diagram-only components, source authority with dates, query endpoints, delete and retention option,
 `docs/APP_CONTEXT_JSON.md`, README walk-through.
 
-**In progress:** nothing.
+**M4 work (in progress):** 1 live readiness (done), 2 checkpoint live run, 3 parser fixes, 4 Case 1 live + general fixes, 5 layered/AI diagrams, 6 UI bugs.
 
-**Next:** CHECKPOINT. Ask the user for consent for ONE live run on the three fixtures (show the call and token estimate first).
+**Next (M4):** CHECKPOINT. Ask the user for consent for ONE live run on the three fixtures (show the call and token estimate first).
 Do not tune prompts or rules before the first live result is shown.
 
 **Known problems:**
@@ -94,3 +94,12 @@ Each entry is one decision. Newest at the bottom.
   `missing` claims, not gaps.
 - **Source authority** reads `Status` table rows, `Status: x` lines and "This section/document is superseded|draft|..." notes, plus
   "effective from YYYY-MM-DD" against `as_of`. A document with no status statement is `unknown` and makes the run `needs_review`.
+- **Limits (M4).** Per-run defaults 400 calls / 3,000,000 input / 400,000 output tokens; ceilings 1,000 / 8,000,000 / 1,000,000, overridable
+  by `APPCTX_MAX_*` in the environment or `azure.env`. Requests above a ceiling are clamped and the run log says so. Only `APPCTX_*`
+  lines of `azure.env` are read for limits; the key is read only for a consented live run.
+- **Session cap.** A SQLite `usage_ledger` records live tokens per run; live runs stop at 20,000,000 live input tokens since the session
+  start (`python -m appctx usage`, `--new-session` resets it and is for the user to run). The budget also checks what is left of the cap before each send.
+- **Refusals and filters** (`finish_reason: content_filter`, strict-mode `refusal`) raise `NotAnalysed`; the section is listed as not
+  analysed with the reason and the run is `partial`, never a crash. Truncation splits the section (fake replies can script both for testing).
+- **API 400 messages** name the setting to change (`AZURE_OPENAI_REASONING_EFFORT`, `AZURE_OPENAI_API_VERSION`), with keys redacted before parsing.
+- **Fake completion tokens** are estimated from the scripted reply size so run lines are never "0 out".

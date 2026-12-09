@@ -34,6 +34,10 @@ class BudgetExceeded(ModelError):
     pass
 
 
+class NotAnalysed(ModelError):
+    """The service refused or filtered a section. The section is reported as not analysed; the run continues."""
+
+
 class Truncated(ModelError):
     """The reply hit the output limit; the caller should split the section and retry."""
 
@@ -108,10 +112,12 @@ class Cache:
 
 
 class Budget:
-    """Per-run caps on model calls and estimated input tokens. A cap stops the run as partial."""
-    def __init__(self, max_calls=200, max_input_tokens=2_000_000):
-        self.max_calls, self.max_input_tokens = max_calls, max_input_tokens
-        self.calls = self.input_tokens = 0
+    """Per-run caps on calls, estimated input tokens and reported output tokens, plus what is left of the session cap.
+    A cap stops the run as partial; nothing is sent after it is reached."""
+    def __init__(self, max_calls=400, max_input_tokens=3_000_000, max_output_tokens=400_000, session_input_remaining=None):
+        self.max_calls, self.max_input_tokens, self.max_output_tokens = max_calls, max_input_tokens, max_output_tokens
+        self.session_input_remaining = session_input_remaining
+        self.calls = self.input_tokens = self.output_tokens = 0
         self.lock = Lock()
 
     def charge(self, request):
@@ -119,9 +125,17 @@ class Budget:
             if self.calls + 1 > self.max_calls:
                 raise BudgetExceeded(f"the run reached its limit of {self.max_calls} model calls")
             if self.input_tokens + request.estimated_tokens > self.max_input_tokens:
-                raise BudgetExceeded(f"the run reached its limit of {self.max_input_tokens} input tokens")
+                raise BudgetExceeded(f"the run reached its limit of {self.max_input_tokens:,} input tokens")
+            if self.output_tokens >= self.max_output_tokens:
+                raise BudgetExceeded(f"the run reached its limit of {self.max_output_tokens:,} output tokens")
+            if self.session_input_remaining is not None and self.input_tokens + request.estimated_tokens > self.session_input_remaining:
+                raise BudgetExceeded("the session limit of live input tokens was reached; live work stops until the user raises it")
             self.calls += 1
             self.input_tokens += request.estimated_tokens
+
+    def record(self, usage):
+        with self.lock:
+            self.output_tokens += usage.get("completion_tokens", 0)
 
 
 class Usage:
@@ -171,9 +185,14 @@ class FakeProvider:
             reply = self.script[request.artifact_id][request.pass_name][str(request.index)]
         except KeyError as error:
             raise ModelMiss(f"no scripted reply for ({request.artifact_id}, {request.pass_name}, {request.index})") from error
+        if isinstance(reply, dict) and "_refusal" in reply:          # scripted refusal / content filter for testing
+            raise NotAnalysed(reply["_refusal"])
+        if isinstance(reply, dict) and "_truncated" in reply:
+            raise Truncated("scripted truncation")
         data = resolve_templates(reply, request.fake_context)
         check_schema(data, request.schema)
-        return Result(data, {"prompt_tokens": request.estimated_tokens, "completion_tokens": 0, "cached_tokens": 0}, "fake")
+        return Result(data, {"prompt_tokens": request.estimated_tokens, "completion_tokens": len(json.dumps(data)) // CHARS_PER_TOKEN,
+                             "cached_tokens": 0}, "fake")
 
 
 def resolve_templates(value, context):
@@ -272,6 +291,8 @@ class Gateway:
         if monotonic() > self.deadline:
             raise BudgetExceeded("the run deadline passed")
         result = self.provider.complete(request)
+        if result.source == "live":
+            self.budget.record(result.usage)
         self.usage.add(result)
         return result
 

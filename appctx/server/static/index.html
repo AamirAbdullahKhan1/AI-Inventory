@@ -33,6 +33,12 @@
     </div>
     <div id="live-box" class="warn" hidden>
       <p id="estimate"></p>
+      <div class="row">
+        <label>Max model calls <input id="max-calls" type="number" min="1"></label>
+        <label>Max input tokens <input id="max-input" type="number" min="1"></label>
+        <label>Max output tokens <input id="max-output" type="number" min="1"></label>
+      </div>
+      <p id="limit-note" class="muted"></p>
       <label><input id="consent" type="checkbox"> I consent to sending these documents to the configured model service.</label>
     </div>
     <label class="inline"><input id="store-prompts" type="checkbox"> Keep full prompts in the local cache (off: only responses are kept)</label>

@@ -70,22 +70,39 @@ def finalise(store, app, results, meta, mode, reviews):
     return doc
 
 
-def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of=None, max_calls=200,
-        max_input_tokens=2_000_000, store_prompts=False, log=print, fixtures=None, run_id_holder=None):
+def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of=None, max_calls=None,
+        max_input_tokens=None, max_output_tokens=None, store_prompts=False, log=print, fixtures=None, run_id_holder=None):
     """Execute one run. Returns (run_id, export). A failure is recorded on the run, never swallowed."""
+    from ..model.limits import SESSION_INPUT_LIMIT, load_limits
     app = store.application(app_name, create=False)
     if app is None:
         raise ModelError(f"unknown application '{app_name}'")
+    limits = load_limits(root)
+    chosen, notes = limits.resolve(max_calls, max_input_tokens, max_output_tokens)
     previous = store.latest_run(app["id"])
     run_id = "run_" + secrets.token_hex(5)
-    store.create_run(run_id, app["id"], mode)
+    store.create_run(run_id, app["id"], mode, {"limits": chosen})
     if run_id_holder is not None:
         run_id_holder["run_id"] = run_id
+    for note in notes:
+        store.event(run_id, note)
+    holder = {}
     try:
+        remaining = None
+        if mode == "live":
+            used = store.session_usage()["input_tokens"]
+            remaining = SESSION_INPUT_LIMIT - used
+            if remaining <= 0:
+                raise ModelError(f"the session limit of {SESSION_INPUT_LIMIT:,} live input tokens is used up ({used:,}); "
+                                 "live work stops until the user decides (python -m appctx usage --new-session)")
         provider = make_provider(mode, data_dir=data_dir, root=root, fixtures=fixtures, consent=consent,
                                  store_prompts=store_prompts)
-        results, meta = pipeline.run_pipeline(store, app, provider, run_id=run_id, as_of=as_of or date.today(),
-                                              budget=Budget(max_calls, max_input_tokens), log=lambda m: store.event(run_id, m))
+        budget = Budget(chosen["calls"], chosen["input_tokens"], chosen["output_tokens"], remaining)
+        results, meta = pipeline.run_pipeline(store, app, provider, run_id=run_id, as_of=as_of or date.today(), budget=budget,
+                                              log=lambda m: store.event(run_id, m), on_gateway=lambda g: holder.update(gateway=g))
+        usage = meta["usage"]
+        meta["limits"] = chosen
+        meta["cost"] = limits.cost(usage["prompt_tokens"], usage["completion_tokens"]) if mode == "live" else None
         meta["diff"] = diff(store.load_results(previous["id"]), results) if previous else None
         store.save_results(run_id, app["id"], results)
         doc = finalise(store, app, results, meta, mode, store.reviews(app["id"]))
@@ -101,6 +118,10 @@ def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of
             store.event(run_id, traceback.format_exc()[-600:], "error")
         store.update_run(run_id, "failed", {"error": message}, finished=True)
         raise
+    finally:
+        gateway = holder.get("gateway")
+        if gateway is not None:
+            store.add_usage(run_id, app_name, mode, gateway.usage.snapshot())
 
 
 def current_export(store, app_name, run_id=None):
@@ -134,5 +155,9 @@ def estimate(store, app_name):
         calls += file_calls
         tokens += file_tokens
     calls += 1                                                 # one feature-grouping call
-    return {"calls": calls, "input_tokens": tokens + 1500, "files": rows,
-            "note": "estimate only: characters / 4, instructions included; replies are extra"}
+    from ..model.limits import load_limits
+    limits = load_limits(ROOT)
+    total = tokens + 1500
+    output = int(total * 0.35)                                 # replies are compact JSON: a rough 35% of the input
+    return {"calls": calls, "input_tokens": total, "output_tokens": output, "cost": limits.cost(total, output), "files": rows,
+            "note": "estimate only: characters / 4, instructions included"}

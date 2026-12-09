@@ -87,12 +87,23 @@ async function showEstimate() {
   const live = mode() === "live";
   $("live-box").hidden = !live;
   $("process").disabled = live && !$("consent").checked;
-  if (live && state.app) {
-    try {
+  if (!live) return;
+  try {
+    const limits = await api("GET", "limits");
+    for (const [id, key] of [["max-calls", "calls"], ["max-input", "input_tokens"], ["max-output", "output_tokens"]]) {
+      const box = $(id);
+      box.max = limits.ceilings[key];
+      if (!box.value) box.value = limits.defaults[key];
+    }
+    const s = limits.session;
+    $("limit-note").textContent = `Limits can be lowered, never raised above ${limits.ceilings.calls.toLocaleString()} calls / ${limits.ceilings.input_tokens.toLocaleString()} input / ${limits.ceilings.output_tokens.toLocaleString()} output tokens. ` +
+      `Session so far: ${s.input_tokens.toLocaleString()} of ${s.limit.toLocaleString()} live input tokens.` + (limits.priced ? "" : " No prices are set, so cost is not shown.");
+    if (state.app) {
       const e = await api("GET", `applications/${enc(state.app)}/estimate`);
-      $("estimate").textContent = `Estimated ${e.calls} model calls and about ${e.input_tokens.toLocaleString()} input tokens. ${e.note}.`;
-    } catch (error) { $("estimate").textContent = error.message; }
-  }
+      $("estimate").textContent = `Estimated ${e.calls} model calls, about ${e.input_tokens.toLocaleString()} input and ${e.output_tokens.toLocaleString()} output tokens` +
+        (e.cost !== null ? `, about ${e.cost} in cost` : "") + `. ${e.note}. Cached answers are reused, so a repeat run may need fewer.`;
+    }
+  } catch (error) { $("estimate").textContent = error.message; }
 }
 async function process() {
   if (!state.app) { $("run-status").textContent = "Upload files first."; return; }
@@ -100,7 +111,10 @@ async function process() {
   $("log").hidden = false; $("log").textContent = "";
   try {
     const started = await api("POST", `applications/${enc(state.app)}/runs`,
-      { mode: mode(), live_consent: $("consent").checked, store_prompts: $("store-prompts").checked });
+      { mode: mode(), live_consent: $("consent").checked, store_prompts: $("store-prompts").checked,
+        max_calls: mode() === "live" ? Number($("max-calls").value) || undefined : undefined,
+        max_input_tokens: mode() === "live" ? Number($("max-input").value) || undefined : undefined,
+        max_output_tokens: mode() === "live" ? Number($("max-output").value) || undefined : undefined });
     await poll(started.run_id);
   } catch (error) { $("run-status").textContent = error.message; }
   $("process").disabled = mode() === "live" && !$("consent").checked;
@@ -112,7 +126,12 @@ async function poll(runId) {
     const info = await api("GET", `runs/${runId}?after=${after}`);
     for (const event of info.events) { $("log").textContent += `${event.level === "error" ? "ERROR " : ""}${event.message}\n`; after = event.id; }
     $("run-status").textContent = "Run " + info.status;
-    if (info.status !== "processing") { if (info.error) $("run-status").textContent += ": " + info.error; return; }
+    if (info.status !== "processing") {
+      if (info.error) $("run-status").textContent += ": " + info.error;
+      if (info.usage) $("run-status").textContent += ` (calls ${info.usage.calls}, input ${info.usage.prompt_tokens.toLocaleString()}, output ${info.usage.completion_tokens.toLocaleString()}, cached input ${info.usage.cached_tokens.toLocaleString()}` +
+        (info.cost !== null && info.cost !== undefined ? `, estimated cost ${info.cost}` : "") + ")";
+      return;
+    }
     await new Promise((r) => setTimeout(r, wait));
     wait = Math.min(wait * 1.5, 3000);
   }
@@ -213,7 +232,8 @@ function summary(panel) {
   const total = Object.entries(counts).filter(([, v]) => v);
   panel.append(
     el("p", null, "Run status: ", badge(run.status, run.status === "complete" ? "stated" : run.status === "failed" ? "missing" : "inferred"),
-      ` mode ${run.mode}, as of ${run.as_of}. Calls ${run.usage.calls} (live ${run.usage.live_calls}, cached ${run.usage.cached_calls}, scripted ${run.usage.fake_calls}); tokens in ${run.usage.prompt_tokens}, out ${run.usage.completion_tokens}.`),
+      ` mode ${run.mode}, as of ${run.as_of}. Calls ${run.usage.calls} (live ${run.usage.live_calls}, cached ${run.usage.cached_calls}, scripted ${run.usage.fake_calls}); tokens: input ${run.usage.prompt_tokens.toLocaleString()}, output ${run.usage.completion_tokens.toLocaleString()}, cached input ${run.usage.cached_tokens.toLocaleString()}` +
+      (run.cost !== null && run.cost !== undefined ? `; estimated cost ${run.cost}.` : ".")),
     el("p", null, "Self-check: ", badge(run.selfcheck.passed ? "passed" : "FAILED", run.selfcheck.passed ? "stated" : "missing"), ` ${run.selfcheck.checks} checks.`),
     run.selfcheck.failures.length ? el("ul", null, run.selfcheck.failures.slice(0, 20).map((f) => el("li", { class: "notstated" }, `${f.where}: ${f.message}`))) : null,
     run.problems.length ? el("div", { class: "warn" }, el("strong", null, "Problems"), el("ul", null, run.problems.map((p) => el("li", null, p)))) : null,

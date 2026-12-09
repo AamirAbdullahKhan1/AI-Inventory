@@ -97,7 +97,7 @@ def build(results, meta, reviews, app, *, mode):
     doc = {"schema_version": SCHEMA_VERSION, "application": {"id": app["id"], "name": app["name"]},
            "run": {"mode": mode, "as_of": meta["as_of"], "status": meta["pipeline_status"], "usage": meta["usage"],
                    "problems": meta["problems"], "review_reasons": meta["review_reasons"], "selfcheck": None,
-                   "diff": meta.get("diff")},
+                   "diff": meta.get("diff"), "limits": meta.get("limits"), "cost": meta.get("cost")},
            "sources": meta["sources"], "coverage": meta["coverage"],
            "summary": {"counts": counts, "relationships": len(relationships), "conflicts": len(conflicts), "gaps": len(gaps),
                        "merge_suggestions": len(suggestions), "rejected": len(results["rejected"]), "review_states": states},

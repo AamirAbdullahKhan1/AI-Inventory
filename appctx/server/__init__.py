@@ -102,6 +102,11 @@ def make_handler(data_dir, port):
             if parts[0] != "api":
                 raise Problem(404, "not found")
             parts = parts[1:]
+            if method == "GET" and parts == ["limits"]:
+                from ..model.limits import SESSION_INPUT_LIMIT, load_limits
+                limits = load_limits(service.ROOT)
+                return self.json(200, {"defaults": limits.defaults(), "ceilings": limits.ceilings, "priced": limits.priced,
+                                       "session": {**store.session_usage(), "limit": SESSION_INPUT_LIMIT}})
             if method == "GET" and parts == ["applications"]:
                 rows = []
                 for app in store.applications():
@@ -196,7 +201,9 @@ def make_handler(data_dir, port):
             def work():
                 try:
                     run_id, _ = service.run(store, app["name"], mode, data_dir=data_dir, consent=payload.get("live_consent") is True,
-                                            store_prompts=bool(payload.get("store_prompts")), run_id_holder=holder)
+                                            store_prompts=bool(payload.get("store_prompts")), run_id_holder=holder,
+                                            max_calls=payload.get("max_calls"), max_input_tokens=payload.get("max_input_tokens"),
+                                            max_output_tokens=payload.get("max_output_tokens"))
                 except Exception:
                     pass       # the failure is already recorded on the run
                 finally:
@@ -220,6 +227,7 @@ def make_handler(data_dir, port):
             events = store.events(run_id, int(query.get("after", 0)))
             return self.json(200, {"id": row["id"], "status": row["status"], "mode": row["mode"], "events": events,
                                    "finished": row["finished"], "error": row["meta"].get("error"),
+                                   "usage": row["meta"].get("usage"), "cost": row["meta"].get("cost"), "limits": row["meta"].get("limits"),
                                    "problems": row["meta"].get("problems", [])})
 
         def static(self, name):

@@ -68,9 +68,11 @@ def coverage_for(doc, ledger, entities, relationship_unreviewed, sent_failed):
             "unprocessed_share": round(len(unprocessed) / len(body), 3) if body else 0.0}
 
 
-def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concurrency=4, log=lambda m: None):
+def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concurrency=4, log=lambda m: None, on_gateway=None):
     as_of = as_of or date.today()
     gateway = Gateway(provider, budget=budget, concurrency=concurrency)
+    if on_gateway:
+        on_gateway(gateway)
     notes, file_status, coverages, authority_records = [], {}, [], []
     docs, ledgers, excluded = [], [], set()
     latest = store.latest_artifacts(app["id"])
@@ -149,7 +151,8 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     if not modeled:
         problems.append("model mode is off: the prose of the documents was not analysed")
     if failures:
-        problems.append(f"{len(failures)} region(s) could not be read")
+        reasons = sorted({f["reason"][:120] for f in failures})[:3]
+        problems.append(f"{len(failures)} region(s) could not be analysed ({'; '.join(reasons)})")
     if gateway.stop_reason:
         problems.append(gateway.stop_reason)
     if any(c["unprocessed_share"] > 0.3 for c in coverages):

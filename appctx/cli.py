@@ -9,6 +9,13 @@ from .core import evaluate, query as queries, service
 from .model import ModelError
 
 
+def limits(item):
+    item.add_argument("--max-calls", type=int, help="lower the per-run call limit (default 400, ceiling from APPCTX_MAX_CALLS)")
+    item.add_argument("--max-input-tokens", type=int, help="lower the per-run input-token limit (default 3,000,000)")
+    item.add_argument("--max-output-tokens", type=int, help="lower the per-run output-token limit (default 400,000)")
+    item.add_argument("--fixtures", help=argparse.SUPPRESS)
+
+
 def parser():
     top = argparse.ArgumentParser(prog="appctx", description="Application Context platform")
     top.add_argument("--data-dir", default=str(service.DATA), help="where the SQLite file and cache live")
@@ -20,8 +27,7 @@ def parser():
     run.add_argument("--mode", choices=["fake", "replay", "live", "off"], default="fake")
     run.add_argument("--live-consent", action="store_true", help="required for --mode live")
     run.add_argument("--as-of", help="date used to judge 'not yet effective' (YYYY-MM-DD, default today)")
-    run.add_argument("--max-calls", type=int, default=200)
-    run.add_argument("--max-input-tokens", type=int, default=2_000_000)
+    limits(run)
     run.add_argument("--store-prompts", action="store_true", help="keep full prompts in the cache (default: response only)")
     run.add_argument("--out", help="also write app-context.json here")
 
@@ -29,6 +35,20 @@ def parser():
         item = sub.add_parser(name, help=text)
         item.add_argument("application")
         item.add_argument("--out")
+
+    pk = sub.add_parser("pack", help="run every file in <folder>/documents, then eval when a key is given")
+    pk.add_argument("application")
+    pk.add_argument("folder")
+    pk.add_argument("--mode", choices=["fake", "replay", "live", "off"], default="replay")
+    pk.add_argument("--live-consent", action="store_true")
+    pk.add_argument("--as-of")
+    pk.add_argument("--expected", help="answer key in the eval format")
+    pk.add_argument("--store-prompts", action="store_true")
+    pk.add_argument("--out")
+    limits(pk)
+
+    us = sub.add_parser("usage", help="live token usage for the session")
+    us.add_argument("--new-session", action="store_true", help="start a new session count (only the user should do this)")
 
     ev = sub.add_parser("eval", help="compare with an answer key")
     ev.add_argument("application")
@@ -74,8 +94,10 @@ def write(out, doc):
 def summary(doc):
     run = doc["run"]
     usage = run["usage"]
+    cost = f"   est. cost: {run['cost']}" if run.get("cost") is not None else ""
     print(f"status: {run['status']}   mode: {run['mode']}   calls: {usage['calls']} (live {usage['live_calls']}, "
-          f"cached {usage['cached_calls']}, fake {usage['fake_calls']})   tokens in/out: {usage['prompt_tokens']}/{usage['completion_tokens']}")
+          f"cached {usage['cached_calls']}, fake {usage['fake_calls']})")
+    print(f"tokens: input {usage['prompt_tokens']:,}, output {usage['completion_tokens']:,}, cached input {usage['cached_tokens']:,}{cost}")
     print("selfcheck: " + (f"{run['selfcheck']['checks']} checks, {len(run['selfcheck']['failures'])} failure(s)"))
     for failure in run["selfcheck"]["failures"][:10]:
         print(f"  FAIL {failure['where']}: {failure['message']}")
@@ -89,6 +111,15 @@ def summary(doc):
         print(f"  PROBLEM: {problem}")
     for source in doc["sources"]:
         print(f"  {source['filename']}: {source['status']}")
+
+
+def run_and_report(store, args, name):
+    _, doc = service.run(store, name, args.mode, data_dir=args.data_dir, consent=args.live_consent,
+                         as_of=date.fromisoformat(args.as_of) if args.as_of else None, max_calls=args.max_calls,
+                         max_input_tokens=args.max_input_tokens, max_output_tokens=args.max_output_tokens,
+                         store_prompts=args.store_prompts, fixtures=args.fixtures)
+    summary(doc)
+    return doc
 
 
 def main(argv=None):
@@ -111,12 +142,33 @@ def main(argv=None):
             elif store.application(args.application, create=False) is None:
                 print("error: no files given and the application does not exist yet", file=sys.stderr)
                 return 2
-            _, doc = service.run(store, args.application, args.mode, data_dir=args.data_dir, consent=args.live_consent,
-                                 as_of=date.fromisoformat(args.as_of) if args.as_of else None, max_calls=args.max_calls,
-                                 max_input_tokens=args.max_input_tokens, store_prompts=args.store_prompts)
-            summary(doc)
+            doc = run_and_report(store, args, args.application)
             if args.out:
                 write(args.out, doc)
+            return 0 if doc["run"]["status"] != "failed" else 1
+        if args.command == "usage":
+            if args.new_session:
+                store.new_session()
+            used = store.session_usage()
+            from .model.limits import SESSION_INPUT_LIMIT
+            print(f"live usage this session (since {used['since']}): {used['calls']} calls, {used['input_tokens']:,} input tokens "
+                  f"of {SESSION_INPUT_LIMIT:,}, {used['output_tokens']:,} output tokens")
+            return 0
+        if args.command == "pack":
+            folder = Path(args.folder) / "documents"
+            files = sorted(p for p in folder.iterdir() if p.is_file()) if folder.is_dir() else []
+            if not files:
+                print(f"error: no files in {folder}", file=sys.stderr)
+                return 2
+            _, rows = service.ingest(store, args.application, [(p.name, p.read_bytes()) for p in files])
+            for row in rows:
+                print(f"{row['filename']}: {row['status']}" + (f" (revision {row['revision']}{'' if row['new'] else ', unchanged'})" if "revision" in row else ""))
+            doc = run_and_report(store, args, args.application)
+            if args.out:
+                write(args.out, doc)
+            if args.expected:
+                print()
+                print(evaluate.format_report(evaluate.run_eval(doc, evaluate.load_expected(args.expected))))
             return 0 if doc["run"]["status"] != "failed" else 1
         doc = service.current_export(store, args.application) if args.command in ("export", "selfcheck", "eval", "query", "review") else None
         if args.command in ("export", "selfcheck", "eval", "query", "review") and doc is None:

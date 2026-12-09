@@ -3,11 +3,10 @@ import json
 from time import monotonic, sleep
 from urllib import error, parse, request as urlrequest
 
-from .providers import ModelError, Result, Truncated, cache_key
+from .providers import ModelError, NotAnalysed, Result, Truncated, cache_key, check_schema
 
 RETRYABLE = {408, 429, 500, 502, 503, 504}
-CALL_TIMEOUT = 120
-TOTAL_DEADLINE = 300
+TOTAL_DEADLINE = 900
 
 
 class NoRedirect(urlrequest.HTTPRedirectHandler):
@@ -30,7 +29,7 @@ class LiveProvider:
         body = {"messages": [{"role": "system", "content": request.system}, {"role": "user", "content": request.user}],
                 "response_format": {"type": "json_schema", "json_schema": {"name": request.schema_name, "strict": True,
                                                                            "schema": request.schema}},
-                "max_completion_tokens": 8000}
+                "max_completion_tokens": self.config.max_output_tokens}
         if self.config.reasoning_effort:      # Some deployments reject this parameter, so it is opt-in.
             body["reasoning_effort"] = self.config.reasoning_effort
         return body
@@ -42,8 +41,13 @@ class LiveProvider:
             return Result(json.loads(hit["response"]), hit.get("usage", {}), "cache")
         self.before_send(request)
         text, usage = self.send(request)
+        try:
+            data = json.loads(text)
+        except ValueError:
+            raise ModelError("the model reply was not valid JSON") from None
+        check_schema(data, request.schema)
         self.cache.put(key, request, text, usage, self.config.deployment)
-        return Result(json.loads(text), usage, "live")
+        return Result(data, usage, "live")
 
     def send(self, request):
         url = (f"{self.config.endpoint}/openai/deployments/{parse.quote(self.config.deployment)}/chat/completions"
@@ -54,7 +58,7 @@ class LiveProvider:
             req = urlrequest.Request(url, data=payload, method="POST",
                                      headers={"Content-Type": "application/json", "api-key": self.config.api_key})
             try:
-                with self.opener.open(req, timeout=CALL_TIMEOUT) as response:
+                with self.opener.open(req, timeout=self.config.timeout) as response:
                     reply = json.loads(response.read().decode("utf-8"))
                 return self.read_reply(reply)
             except error.HTTPError as problem:
@@ -65,7 +69,7 @@ class LiveProvider:
                         raise ModelError(f"model request kept failing (HTTP {status}) within the deadline") from None
                     sleep(pause)
                     continue
-                raise ModelError(f"model request failed (HTTP {status})") from None
+                raise ModelError(self.explain(status, problem)) from None
             except (TimeoutError, OSError) as problem:
                 if attempt < 3 and monotonic() - started + 2 ** attempt < TOTAL_DEADLINE:
                     sleep(2 ** attempt)
@@ -73,15 +77,43 @@ class LiveProvider:
                 raise ModelError(self.config.redact(f"model request failed: {type(problem).__name__}")) from None
         raise ModelError("model request failed")
 
+    def explain(self, status, problem):
+        """One line that names the setting to change. Never includes the key or the request."""
+        try:
+            detail = json.loads(self.config.redact(problem.read().decode("utf-8", "replace"))).get("error", {})
+            text = f"{detail.get('param') or ''} {detail.get('code') or ''} {detail.get('message') or ''}".lower()
+        except (ValueError, AttributeError, OSError):
+            text = ""
+        if status == 400:
+            if "reasoning_effort" in text:
+                return "the deployment rejected 'reasoning_effort': remove AZURE_OPENAI_REASONING_EFFORT"
+            if "max_completion_tokens" in text:
+                return ("the API version rejected 'max_completion_tokens': set AZURE_OPENAI_API_VERSION to 2024-10-21 or later")
+            if "response_format" in text or "json_schema" in text or "strict" in text:
+                return "the deployment or API version does not support strict JSON schema output: use AZURE_OPENAI_API_VERSION 2024-10-21 or later and a model that supports structured outputs"
+            if "content_filter" in text or "responsibleai" in text:
+                return "the service content filter blocked the request (HTTP 400)"
+            return self.config.redact(f"model request rejected (HTTP 400): {text.strip()[:160] or 'no detail'}")
+        if status in (401, 403):
+            return f"the service refused the credentials (HTTP {status}): check AZURE_OPENAI_API_KEY and the resource access"
+        if status == 404:
+            return "deployment or endpoint not found (HTTP 404): check AZURE_OPENAI_DEPLOYMENT, AZURE_OPENAI_ENDPOINT and AZURE_OPENAI_API_VERSION"
+        return f"model request failed (HTTP {status})"
+
     @staticmethod
     def read_reply(reply):
         try:
             choice = reply["choices"][0]
-            text = choice["message"]["content"]
+            text = choice["message"].get("content")
         except (KeyError, IndexError, TypeError) as problem:
             raise ModelError("model reply had an unexpected shape") from problem
+        message = choice.get("message") or {}
+        if choice.get("finish_reason") == "content_filter":
+            raise NotAnalysed("the service content filter stopped this section (finish_reason content_filter)")
+        if message.get("refusal"):
+            raise NotAnalysed("the model refused this section: " + str(message["refusal"])[:160])
         if choice.get("finish_reason") == "length":
-            raise Truncated("the model output was truncated")
+            raise Truncated("the model output was truncated (reasoning tokens also count against AZURE_OPENAI_MAX_OUTPUT_TOKENS)")
         if not text:
             raise ModelError("model reply was empty")
         usage = reply.get("usage") or {}

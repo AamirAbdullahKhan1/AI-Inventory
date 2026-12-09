@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS rejected(id TEXT NOT NULL, run_id TEXT NOT NULL, appl
 CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY AUTOINCREMENT, application_id TEXT NOT NULL, target_kind TEXT NOT NULL,
   target_id TEXT NOT NULL, fingerprint TEXT NOT NULL, decision TEXT NOT NULL, reason TEXT NOT NULL, reviewer TEXT NOT NULL,
   at TEXT NOT NULL, edit TEXT);
+CREATE TABLE IF NOT EXISTS usage_ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, run_id TEXT NOT NULL, application TEXT NOT NULL,
+  mode TEXT NOT NULL, calls INTEGER NOT NULL, input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, cached_tokens INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_reviews ON reviews(application_id, target_kind, target_id);
 """
 
@@ -238,6 +241,29 @@ class Store:
             item["edit"] = json.loads(item["edit"]) if item["edit"] else None
             latest[(item["target_kind"], item["target_id"])] = item
         return latest
+
+    # usage ledger ------------------------------------------------------------------------------------------
+    def add_usage(self, run_id, application, mode, usage):
+        with self.write() as db:
+            db.execute("INSERT INTO usage_ledger(at, run_id, application, mode, calls, input_tokens, output_tokens, cached_tokens) VALUES(?,?,?,?,?,?,?,?)",
+                       (now(), run_id, application, mode, usage.get("live_calls", 0), usage.get("prompt_tokens", 0) if mode == "live" else 0,
+                        usage.get("completion_tokens", 0) if mode == "live" else 0, usage.get("cached_tokens", 0)))
+
+    def session_start(self):
+        with self.read() as db:
+            row = db.execute("SELECT value FROM settings WHERE key='session_start'").fetchone()
+        return row[0] if row else "1970-01-01T00:00:00Z"
+
+    def new_session(self):
+        with self.write() as db:
+            db.execute("INSERT OR REPLACE INTO settings VALUES('session_start', ?)", (now(),))
+
+    def session_usage(self):
+        """Live tokens spent since the session started (the cap applies to input tokens)."""
+        with self.read() as db:
+            row = db.execute("SELECT COALESCE(SUM(calls),0), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0) FROM usage_ledger "
+                             "WHERE mode='live' AND at>=?", (self.session_start(),)).fetchone()
+        return {"calls": row[0], "input_tokens": row[1], "output_tokens": row[2], "since": self.session_start()}
 
     # deletion -----------------------------------------------------------------------------------------------
     def delete_run(self, run_id):
