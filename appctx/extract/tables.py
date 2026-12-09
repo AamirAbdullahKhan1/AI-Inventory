@@ -123,14 +123,16 @@ class Reader:
             if row == grid.header or not grid.units(row, text_col) or not ID_PATTERN.fullmatch(grid.text(row, id_col).strip()):
                 continue
             self.requirement_row(grid, row, id_col, text_col, fields, headers)
-        self.skip(grid, keep=lambda row, column: column == text_col and row != grid.header)
+        self.skip(grid, keep=lambda row, column: column == text_col and row != grid.header, inventory=False)
         return True
 
-    def skip(self, grid, keep):
-        """Cells read by rules are not sent to the model again: none to the inventory pass, only `keep` cells to the facts pass."""
+    def skip(self, grid, keep, inventory=True):
+        """Cells read by rules are not sent to the model again; `keep` cells still go to the facts pass, and to the inventory
+        pass too when `inventory` is False (requirement sentences name entities that appear nowhere else)."""
         for (row, column), units in grid.cells.items():
             for unit in units:
-                self.doc.skip_inventory.add(unit["id"])
+                if inventory or not keep(row, column):
+                    self.doc.skip_inventory.add(unit["id"])
                 if not keep(row, column):
                     self.doc.skip_facts.add(unit["id"])
 

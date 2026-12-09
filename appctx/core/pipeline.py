@@ -147,7 +147,7 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
                     kept["sources"] = sorted(set(kept["sources"]) | set(rel["sources"]))
     diagram_records, diagram_conflicts = merge_diagrams(app["name"], ledgers, entities, all_relationships,
                                                          {e["id"]: e["name"] for e in entities.values()})
-    admitted_out, admission_notes, moved = admission.apply(app["name"], entities, all_relationships, suggestions, index, ledgers)
+    admitted_out, admission_notes, moved = admission.apply(app["name"], entities, all_relationships, suggestions, index, ledgers, excluded)
     for note in admission_notes:
         log(note)
     diagram_conflicts = [dict(c, entity=moved.get(c["entity"], c["entity"])) for c in diagram_conflicts

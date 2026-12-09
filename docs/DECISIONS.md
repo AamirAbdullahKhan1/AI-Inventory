@@ -65,6 +65,13 @@ merge suggestions naming an entity removed later are dropped (selfcheck failure)
 claim already quotes all of it. The deployment is a reasoning model: hidden reasoning counts as output (grouping replies cost more
 tokens than their characters), so reasoning tokens are now recorded, and an AZURE_OPENAI_REASONING_EFFORT set in the environment for a
 run is part of the cache key (unset, keys are unchanged).
+Live round 2 ran with AZURE_OPENAI_REASONING_EFFORT=low: reasoning fell to about 8% of output, output/input 0.31 (Case 1) and
+0.29 (Case 2), total tokens 41% and 47% below the baselines, run time 916 s -> 124 s and 926 s -> 97 s, with no loss of recall. Fixes
+after it: requirement sentences in rule-read tables go back to the inventory pass (entities named only there were lost); relation
+names follow the target (calls to an AI tool or MCP server is invokes_tool, retrieves_from a non-store is reads_from); a sentence
+that opens with a known data entity or store and states a retention period is a retention claim for it in any document. Round 3
+replay: Case 1 recall 0.979, precision 0.825; Case 2 recall 0.985, precision 0.849; conflicts 4/4 in both. The remaining precision
+loss is mostly AI fields the documents do state but the keys do not list, and Case 2 diagram connectors without labels.
 
 **Next:** M6 (taxonomy, admission rules, one entity one type, the ten-section `report` view). Case 2 runs live only when the user says so.
 

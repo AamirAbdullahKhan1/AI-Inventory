@@ -277,6 +277,67 @@ def connects_to(ctx):
                                  "source_unit": rel["evidence"][0].get("unit_id") if rel["evidence"] else None})
 
 
+TOOL_KINDS = {"mcp_server", "tool"}
+
+
+def relation_meaning(ctx):
+    """Relation names follow the target: calling an AI tool or MCP server is invokes_tool; retrieval (retrieves_from) is from a
+    store or index, so retrieving from any other system is reads_from."""
+    def kinds(entity):
+        return {c["value"] for c in entity["claims"].get("kind", []) if c.get("value")}
+    for key, rel in list(ctx.relationships.items()):
+        target = ctx.entities.get(rel["to"])
+        if target is None:
+            continue
+        relation = rel["relation"]
+        if relation == "calls" and target["type"] == "ai_component" and kinds(target) & TOOL_KINDS:
+            relation = "invokes_tool"
+        elif relation == "retrieves_from" and target["type"] not in ("data_store", "ai_component"):
+            relation = "reads_from"
+        if relation == rel["relation"]:
+            continue
+        del ctx.relationships[key]
+        rel = dict(rel, relation=relation, id=ids.stable_id("r", rel["from"], relation, rel["to"]))
+        kept = ctx.relationships.setdefault(rel["id"], rel)
+        if kept is not rel:
+            kept["evidence"] = kept["evidence"] + [p for p in rel["evidence"] if p not in kept["evidence"]]
+            kept["sources"] = sorted(set(kept["sources"]) | set(rel["sources"]))
+        ctx.notes.append(f"relationship relabelled {relation} by its target's type")
+
+
+RETAIN = re.compile(r"\b(?:retained|kept|stored|deleted|purged|archived|removed)\b[^.;]*?\b\d+(?:\.\d+)?\s*(?:days?|weeks?|months?|years?)\b[^.;]*",
+                    re.I)
+
+
+def retention_sentences(ctx, excluded):
+    """A sentence that opens with a known data entity or store and states how long it is kept is a retention claim for it,
+    whichever document says it (a document's facts pass only sees the entities that document names)."""
+    holders = [e for e in ctx.entities.values() if e["type"] in ("data_entity", "data_store")]
+    for unit in ctx.index.units.values():
+        if unit["id"] in excluded or unit["origin"] not in ("body", "table_cell", "text_box"):
+            continue
+        found = RETAIN.search(unit["text"])
+        if not found:
+            continue
+        opening = ids.normalise(re.sub(r"^\W*(?:the|all|any)\s+", "", unit["text"], flags=re.I))
+        for entity in holders:
+            keys = {ids.normalise(n) for n in [entity["name"]] + list(entity.get("aliases") or [])}
+            keys |= {k[:-1] for k in keys if k.endswith("s")} | {k + "s" for k in keys}
+            if not any(k and (opening == k or opening.startswith(k + " ")) for k in keys):
+                continue
+            cited = {p.get("unit_id") for c in entity["claims"].get("retention", []) for p in c.get("evidence") or []}
+            if unit["id"] in cited:
+                break
+            value = found.group(0).strip()
+            evidence = verify.unit_evidence(ctx.index, unit, value)
+            if evidence:
+                claim = ids.stated(value, evidence, "rule")
+                claim["note"] = "retention sentence about this entity"
+                ids.add_claim(entity, "retention", claim)
+                ctx.notes.append(f"retention of '{entity['name']}' read from {unit['id']}")
+            break
+
+
 def table_typed(entity):
     return any("inventory table" in (c.get("note") or "") for c in entity["claims"].get("name", []))
 
@@ -346,7 +407,7 @@ def aliases(ctx, ledgers):
             ctx.absorb(target, other, f"alias defined in {unit['id']}")
 
 
-def apply(application, entities, relationships, suggestions, index, ledgers):
+def apply(application, entities, relationships, suggestions, index, ledgers, excluded=frozenset()):
     """Mutates entities, relationships and suggestions. Returns (rejected rows, notes, moved ids)."""
     ctx = Context(application, entities, relationships, suggestions, index)
     aliases(ctx, ledgers)
@@ -360,4 +421,6 @@ def apply(application, entities, relationships, suggestions, index, ledgers):
     features(ctx)
     actors(ctx)
     connects_to(ctx)
+    relation_meaning(ctx)
+    retention_sentences(ctx, excluded)
     return ctx.rejected, ctx.notes, ctx.moved
