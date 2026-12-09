@@ -133,3 +133,6 @@ python -m appctx query ParcelPoint evidence "Shipping Assistant"
 ```
 
 The local server exposes the same as read-only `GET /api/applications/<name>/query/<what>` (and `/context`, `/diagram`, `/source/<artifact_id>`).
+
+## Generated diagrams (M4)
+`diagrams[]` items with `source: generated` have `kind` (`architecture` or `ai_view`), `layers` and `layer_rule` (architecture), `subject` (the AI component id, for an AI view) and `legend`. Nodes carry `layer`; a node with `type: claim` is a stated or inferred field of an AI component and cites that claim's quotes in `element_map`.

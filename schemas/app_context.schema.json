@@ -4,129 +4,977 @@
   "title": "Application Context",
   "type": "object",
   "additionalProperties": false,
-  "patternProperties": {"^x_": {}},
-  "required": ["schema_version", "application", "run", "sources", "coverage", "summary", "requirements", "business_rules", "features",
-               "workflows", "actors", "components", "ai_components", "ai_absences", "data_stores", "data_entities", "integrations",
-               "apis", "relationships", "diagrams", "open_decisions", "conflicts", "gaps", "merge_suggestions", "source_authority",
-               "review", "rejected", "x_reserved"],
+  "patternProperties": {
+    "^x_": {}
+  },
+  "required": [
+    "schema_version",
+    "application",
+    "run",
+    "sources",
+    "coverage",
+    "summary",
+    "requirements",
+    "business_rules",
+    "features",
+    "workflows",
+    "actors",
+    "components",
+    "ai_components",
+    "ai_absences",
+    "data_stores",
+    "data_entities",
+    "integrations",
+    "apis",
+    "relationships",
+    "diagrams",
+    "open_decisions",
+    "conflicts",
+    "gaps",
+    "merge_suggestions",
+    "source_authority",
+    "review",
+    "rejected",
+    "x_reserved"
+  ],
   "properties": {
-    "schema_version": {"const": "1.0"},
-    "application": {"type": "object", "additionalProperties": false, "required": ["id", "name"],
-                    "properties": {"id": {"type": "string"}, "name": {"type": "string"}}},
-    "run": {"type": "object", "additionalProperties": false,
-            "required": ["mode", "as_of", "status", "usage", "problems", "review_reasons", "selfcheck"],
-            "properties": {"mode": {"enum": ["live", "replay", "fake", "off"]}, "as_of": {"type": "string"},
-                           "status": {"enum": ["complete", "needs_review", "partial", "failed"]},
-                           "usage": {"type": "object"}, "problems": {"type": "array", "items": {"type": "string"}},
-                           "review_reasons": {"type": "array", "items": {"type": "string"}},
-                           "selfcheck": {"type": ["object", "null"]}, "diff": {"type": ["object", "null"]}, "limits": {"type": ["object", "null"]},
-                           "cost": {"type": ["number", "null"]}}},
-    "sources": {"type": "array", "items": {"type": "object", "additionalProperties": false,
-                "required": ["artifact_id", "filename", "logical_name", "revision", "role", "status"],
-                "properties": {"artifact_id": {"type": "string"}, "filename": {"type": "string"}, "logical_name": {"type": "string"},
-                               "revision": {"type": "integer"}, "role": {"type": ["string", "null"]},
-                               "status": {"enum": ["parsed", "extracted", "no_entities_extracted", "not_parsed", "failed"]}}}},
-    "coverage": {"type": "array", "items": {"type": "object"}},
-    "summary": {"type": "object"},
-    "requirements": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
-    "business_rules": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
-    "features": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
-    "workflows": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
-    "actors": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
-    "components": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
-    "ai_components": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
-    "ai_absences": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
-    "data_stores": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
-    "data_entities": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
-    "integrations": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
-    "apis": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
-    "open_decisions": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
-    "relationships": {"type": "array", "items": {"$ref": "#/$defs/relationship"}},
-    "diagrams": {"type": "array", "items": {"$ref": "#/$defs/diagram"}},
-    "conflicts": {"type": "array", "items": {"$ref": "#/$defs/conflict"}},
-    "gaps": {"type": "array", "items": {"$ref": "#/$defs/gap"}},
-    "merge_suggestions": {"type": "array", "items": {"$ref": "#/$defs/suggestion"}},
-    "source_authority": {"type": "object", "additionalProperties": false, "required": ["records", "excluded"],
-                         "properties": {"records": {"type": "array", "items": {"type": "object"}},
-                                        "excluded": {"type": "array", "items": {"type": "object"}}}},
-    "review": {"type": "object", "additionalProperties": false, "required": ["decisions"],
-               "properties": {"decisions": {"type": "array", "items": {"type": "object"}}}},
-    "rejected": {"type": "array", "items": {"type": "object", "additionalProperties": false,
-                 "required": ["id", "artifact_id", "proposal", "reason", "source_unit"],
-                 "properties": {"id": {"type": "string"}, "artifact_id": {"type": "string"}, "proposal": {},
-                                "reason": {"type": "string"}, "source_unit": {"type": ["string", "null"]}}}},
-    "x_reserved": {"type": "object", "additionalProperties": false,
-                   "required": ["code_entities", "dependencies", "data_flows", "trust_boundaries"],
-                   "properties": {"code_entities": {"type": "array"}, "dependencies": {"type": "array"},
-                                  "data_flows": {"type": "array"}, "trust_boundaries": {"type": "array"}}}
+    "schema_version": {
+      "const": "1.0"
+    },
+    "application": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "as_of",
+        "status",
+        "usage",
+        "problems",
+        "review_reasons",
+        "selfcheck"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "live",
+            "replay",
+            "fake",
+            "off"
+          ]
+        },
+        "as_of": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "complete",
+            "needs_review",
+            "partial",
+            "failed"
+          ]
+        },
+        "usage": {
+          "type": "object"
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "review_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "selfcheck": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "diff": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "limits": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "cost": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "artifact_id",
+          "filename",
+          "logical_name",
+          "revision",
+          "role",
+          "status"
+        ],
+        "properties": {
+          "artifact_id": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "logical_name": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "parsed",
+              "extracted",
+              "no_entities_extracted",
+              "not_parsed",
+              "failed"
+            ]
+          }
+        }
+      }
+    },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "summary": {
+      "type": "object"
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "business_rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "workflows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "actors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "ai_components": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "ai_absences": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "data_stores": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "data_entities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "integrations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "apis": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "open_decisions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/relationship"
+      }
+    },
+    "diagrams": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagram"
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/conflict"
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/gap"
+      }
+    },
+    "merge_suggestions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/suggestion"
+      }
+    },
+    "source_authority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "records",
+        "excluded"
+      ],
+      "properties": {
+        "records": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "excluded": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decisions"
+      ],
+      "properties": {
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "rejected": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "artifact_id",
+          "proposal",
+          "reason",
+          "source_unit"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "artifact_id": {
+            "type": "string"
+          },
+          "proposal": {},
+          "reason": {
+            "type": "string"
+          },
+          "source_unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "x_reserved": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code_entities",
+        "dependencies",
+        "data_flows",
+        "trust_boundaries"
+      ],
+      "properties": {
+        "code_entities": {
+          "type": "array"
+        },
+        "dependencies": {
+          "type": "array"
+        },
+        "data_flows": {
+          "type": "array"
+        },
+        "trust_boundaries": {
+          "type": "array"
+        }
+      }
+    }
   },
   "$defs": {
-    "review": {"type": "object", "additionalProperties": false, "required": ["state"],
-               "properties": {"state": {"enum": ["unreviewed", "confirmed", "rejected", "edited", "superseded", "re_review_needed"]},
-                              "decision": {"type": "string"}, "reason": {"type": "string"}, "reviewer": {"type": "string"},
-                              "at": {"type": "string"}}},
-    "evidence": {"oneOf": [
-      {"type": "object", "additionalProperties": false,
-       "required": ["type", "artifact_id", "unit_id", "block_id", "start", "end", "quote"],
-       "properties": {"type": {"const": "document"}, "artifact_id": {"type": "string"}, "unit_id": {"type": "string"},
-                      "block_id": {"type": "string"}, "start": {"type": "integer", "minimum": 0}, "end": {"type": "integer", "minimum": 1},
-                      "quote": {"type": "string", "minLength": 1}}},
-      {"type": "object", "additionalProperties": false, "required": ["type", "artifact_id", "element_id", "label"],
-       "properties": {"type": {"const": "diagram"}, "artifact_id": {"type": ["string", "null"]}, "element_id": {"type": "string"},
-                      "label": {"type": "string"}}}]},
-    "claim": {"type": "object", "additionalProperties": false,
-              "required": ["value", "status", "evidence", "extractor", "review"],
-              "properties": {"value": {}, "status": {"enum": ["stated", "inferred", "missing"]},
-                             "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}},
-                             "extractor": {"enum": ["rule", "model", "parser", "human"]}, "rule": {"type": "string"},
-                             "inferred_from": {"type": "array", "items": {"type": "string"}}, "note": {"type": "string"},
-                             "basis": {"type": "object", "additionalProperties": false, "required": ["cue", "start", "end"],
-                                       "properties": {"cue": {"type": "string"}, "start": {"type": "integer"}, "end": {"type": "integer"}}},
-                             "subject_link": {"enum": ["named", "row", "adjacent", "model"]}, "review": {"$ref": "#/$defs/review"}}},
-    "entity": {"type": "object", "additionalProperties": false, "patternProperties": {"^x_": {}},
-               "required": ["id", "type", "name", "name_origin", "authored_id", "aliases", "claims", "review", "sources", "human_validated"],
-               "properties": {"id": {"type": "string"}, "type": {"type": "string"}, "name": {"type": "string"},
-                              "display_name": {"type": ["string", "null"]}, "name_origin": {"enum": ["verbatim", "composed"]},
-                              "authored_id": {"type": ["string", "null"]}, "aliases": {"type": "array", "items": {"type": "string"}},
-                              "claims": {"type": "object", "additionalProperties": {"type": "array", "items": {"$ref": "#/$defs/claim"}}},
-                              "review": {"$ref": "#/$defs/review"}, "sources": {"type": "array", "items": {"type": "string"}},
-                              "merge": {"type": ["object", "null"]}, "note": {"type": "string"}, "human_validated": {"type": "boolean"},
-                              "source": {"type": "string"}, "acceptance_criteria": {"type": "array", "items": {"$ref": "#/$defs/entity"}}}},
-    "relationship": {"type": "object", "additionalProperties": false, "patternProperties": {"^x_": {}},
-                     "required": ["id", "from", "to", "relation", "status", "modality", "evidence", "extractor", "check", "review"],
-                     "properties": {"id": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"},
-                                    "relation": {"type": "string"}, "status": {"enum": ["stated", "inferred", "unverified"]},
-                                    "modality": {"type": ["string", "null"]}, "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}},
-                                    "extractor": {"enum": ["rule", "model", "parser", "human"]}, "rule": {"type": "string"},
-                                    "check": {"type": "object", "additionalProperties": false, "required": ["outcome", "reasons"],
-                                              "properties": {"outcome": {"enum": ["pass", "unverified", "rejected"]},
-                                                             "reasons": {"type": "array", "items": {"type": "string"}}}},
-                                    "review": {"$ref": "#/$defs/review"}, "sources": {"type": "array", "items": {"type": "string"}},
-                                    "source": {"type": "string"}}},
-    "conflict": {"type": "object", "additionalProperties": false,
-                 "required": ["id", "kind", "entity", "entity_name", "field", "sides", "owner", "review"],
-                 "properties": {"id": {"type": "string"}, "kind": {"enum": ["doc_vs_doc", "doc_vs_diagram"]},
-                                "entity": {"type": "string"}, "entity_name": {"type": "string"}, "field": {"type": "string"},
-                                "sides": {"type": "array", "minItems": 2, "items": {"type": "object"}},
-                                "owner": {}, "review": {"$ref": "#/$defs/review"}}},
-    "gap": {"type": "object", "additionalProperties": false,
-            "required": ["id", "entity", "entity_name", "entity_type", "field", "reason", "evidence", "review"],
-            "properties": {"id": {"type": "string"}, "entity": {"type": "string"}, "entity_name": {"type": "string"},
-                           "entity_type": {"type": "string"}, "field": {"type": "string"}, "reason": {"type": "string"},
-                           "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}}, "note": {"type": ["string", "null"]},
-                           "review": {"$ref": "#/$defs/review"}}},
-    "suggestion": {"type": "object", "additionalProperties": false, "required": ["id", "kind", "entities", "reason", "review"],
-                   "properties": {"id": {"type": "string"}, "kind": {"type": "string"},
-                                  "entities": {"type": "array", "items": {"type": "string"}}, "reason": {"type": "string"},
-                                  "review": {"$ref": "#/$defs/review"}}},
-    "diagram": {"type": "object", "additionalProperties": false,
-                "required": ["id", "source", "format", "title", "text", "nodes", "edges", "element_map"],
-                "properties": {"id": {"type": "string"}, "source": {"enum": ["generated", "supplied"]},
-                               "format": {"type": "string"}, "title": {"type": "string"}, "caption": {"type": "string"},
-                               "artifact_id": {"type": ["string", "null"]}, "text": {"type": "string"},
-                               "nodes": {"type": "array", "items": {"type": "object"}},
-                               "edges": {"type": "array", "items": {"type": "object"}},
-                               "element_map": {"type": "object"}, "filters": {"type": "array", "items": {"type": "string"}},
-                               "note": {"type": "string"}}}
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "unreviewed",
+            "confirmed",
+            "rejected",
+            "edited",
+            "superseded",
+            "re_review_needed"
+          ]
+        },
+        "decision": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "reviewer": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        }
+      }
+    },
+    "evidence": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "artifact_id",
+            "unit_id",
+            "block_id",
+            "start",
+            "end",
+            "quote"
+          ],
+          "properties": {
+            "type": {
+              "const": "document"
+            },
+            "artifact_id": {
+              "type": "string"
+            },
+            "unit_id": {
+              "type": "string"
+            },
+            "block_id": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "end": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "quote": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "artifact_id",
+            "element_id",
+            "label"
+          ],
+          "properties": {
+            "type": {
+              "const": "diagram"
+            },
+            "artifact_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "element_id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "status",
+        "evidence",
+        "extractor",
+        "review"
+      ],
+      "properties": {
+        "value": {},
+        "status": {
+          "enum": [
+            "stated",
+            "inferred",
+            "missing"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "extractor": {
+          "enum": [
+            "rule",
+            "model",
+            "parser",
+            "human"
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "inferred_from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "note": {
+          "type": "string"
+        },
+        "basis": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cue",
+            "start",
+            "end"
+          ],
+          "properties": {
+            "cue": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            }
+          }
+        },
+        "subject_link": {
+          "enum": [
+            "named",
+            "row",
+            "adjacent",
+            "model"
+          ]
+        },
+        "review": {
+          "$ref": "#/$defs/review"
+        }
+      }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x_": {}
+      },
+      "required": [
+        "id",
+        "type",
+        "name",
+        "name_origin",
+        "authored_id",
+        "aliases",
+        "claims",
+        "review",
+        "sources",
+        "human_validated"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name_origin": {
+          "enum": [
+            "verbatim",
+            "composed"
+          ]
+        },
+        "authored_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "claims": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/claim"
+            }
+          }
+        },
+        "review": {
+          "$ref": "#/$defs/review"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "merge": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "human_validated": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string"
+        },
+        "acceptance_criteria": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entity"
+          }
+        }
+      }
+    },
+    "relationship": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x_": {}
+      },
+      "required": [
+        "id",
+        "from",
+        "to",
+        "relation",
+        "status",
+        "modality",
+        "evidence",
+        "extractor",
+        "check",
+        "review"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "relation": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "stated",
+            "inferred",
+            "unverified"
+          ]
+        },
+        "modality": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "extractor": {
+          "enum": [
+            "rule",
+            "model",
+            "parser",
+            "human"
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "check": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "outcome",
+            "reasons"
+          ],
+          "properties": {
+            "outcome": {
+              "enum": [
+                "pass",
+                "unverified",
+                "rejected"
+              ]
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "review": {
+          "$ref": "#/$defs/review"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source": {
+          "type": "string"
+        }
+      }
+    },
+    "conflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "entity",
+        "entity_name",
+        "field",
+        "sides",
+        "owner",
+        "review"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "doc_vs_doc",
+            "doc_vs_diagram"
+          ]
+        },
+        "entity": {
+          "type": "string"
+        },
+        "entity_name": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "sides": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object"
+          }
+        },
+        "owner": {},
+        "review": {
+          "$ref": "#/$defs/review"
+        }
+      }
+    },
+    "gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "entity",
+        "entity_name",
+        "entity_type",
+        "field",
+        "reason",
+        "evidence",
+        "review"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "entity": {
+          "type": "string"
+        },
+        "entity_name": {
+          "type": "string"
+        },
+        "entity_type": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "review": {
+          "$ref": "#/$defs/review"
+        }
+      }
+    },
+    "suggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "entities",
+        "reason",
+        "review"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "entities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "type": "string"
+        },
+        "review": {
+          "$ref": "#/$defs/review"
+        }
+      }
+    },
+    "diagram": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source",
+        "format",
+        "title",
+        "text",
+        "nodes",
+        "edges",
+        "element_map"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "generated",
+            "supplied"
+          ]
+        },
+        "format": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "caption": {
+          "type": "string"
+        },
+        "artifact_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "element_map": {
+          "type": "object"
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "note": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "architecture",
+            "ai_view",
+            "supplied"
+          ]
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "layer_rule": {
+          "type": "string"
+        },
+        "legend": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "subject": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
   }
 }

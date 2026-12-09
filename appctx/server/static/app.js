@@ -161,7 +161,8 @@ function buildTabs() {
 }
 function render() {
   const panel = $("panel");
-  panel.setAttribute("aria-labelledby", "tab-" + state.tab);
+  panel.removeAttribute("aria-labelledby");
+  panel.setAttribute("aria-label", (TABS.find((t) => t[0] === state.tab) || [0, "Results"])[1]);   // a plain name: labelledby gave "nullnull" in some readers
   const views = { summary, ai: aiView, features: featuresView, arch: archView, issues: issuesView, rejected: rejectedView, sources: sourcesView, json: jsonView };
   fill(panel, "");
   Promise.resolve(views[state.tab](panel)).catch((error) => panel.append(el("p", { class: "notstated" }, error.message)));
@@ -299,43 +300,100 @@ function featuresView(panel) {
     el("p", null, "Owner: ", value(o, "owner") || el("span", { class: "notstated" }, "not stated")))));
   if (d.actors.length) panel.append(el("h3", null, "Actors"), el("p", null, d.actors.map((a) => a.name).join(", ")));
 }
+const SHAPE_MARK = { component: "▭", ai_component: "⬡", data_store: "⛁", integration: "▣", actor: "◯" };
 async function archView(panel) {
   const statuses = ["stated", "unverified"];
-  const chosen = new Set(statuses); let rejected = false;
-  const holder = el("div", { class: "diagram" }), detail = el("div", { class: "item" }, "Click a node or edge in the list to see its quotes.");
+  const chosen = new Set(statuses); let rejected = false; let layers = null;
+  const holder = el("div", { class: "diagram" }), detail = el("div", { class: "item" }, "Click a box or a line in a diagram, or an item in its element list, to see the quotes.");
+  const filterRow = el("div", { class: "row" });
   const controls = el("div", { class: "row" }, statuses.map((s) => el("label", { class: "inline" }, el("input", { type: "checkbox", checked: true,
       onchange: (e) => { e.target.checked ? chosen.add(s) : chosen.delete(s); draw(); } }), `Show ${s} connections`)),
     el("label", { class: "inline" }, el("input", { type: "checkbox", onchange: (e) => { rejected = e.target.checked; draw(); } }), "Show rejected"));
-  panel.append(el("p", { class: "muted" }, "Generated from the uploaded documents. Unreviewed. Dashed lines are connections that are not stated plainly (unverified, or only recommended/optional)."), controls, holder, detail);
+  panel.append(el("p", { class: "muted" }, "Generated from the uploaded documents. Unreviewed. Dashed lines are connections that are not stated plainly (unverified, inferred, or only recommended/optional)."), controls, filterRow, holder, detail);
+  function legend(diagram) {
+    return el("details", null, el("summary", null, "Legend"), el("ul", { class: "plain" }, (diagram.legend || []).map((item) =>
+      el("li", null, el("strong", null, item.kind === "shape" ? SHAPE_MARK[item.sample] : item.kind === "line" ? (item.sample === "solid" ? "──" : "- -") : "▢"), item.label)),
+      diagram.layer_rule ? el("li", { class: "muted" }, "Layer rule: " + diagram.layer_rule) : null));
+  }
+  function wire(svg, diagram) {
+    const byKey = new Map(diagram.nodes.map((n) => [n.id.replace(/:/g, "_"), n.id]));
+    for (const g of svg.querySelectorAll("g.node")) {
+      const match = /^flowchart-(.+)-\d+$/.exec(g.id);
+      const id = match && byKey.get(match[1]);
+      if (!id) continue;
+      g.style.cursor = "pointer"; g.setAttribute("tabindex", "0"); g.setAttribute("role", "button");
+      g.setAttribute("aria-label", "Show quotes for " + diagram.nodes.find((n) => n.id === id).label);
+      g.addEventListener("click", () => show(diagram, id));
+      g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(diagram, id); } });
+    }
+    const paths = [...svg.querySelectorAll("path.flowchart-link")], labels = [...svg.querySelectorAll(".edgeLabels .edgeLabel")];
+    diagram.edges.forEach((edge, i) => {
+      for (const item of [paths[i], labels[i]]) {
+        if (!item) continue;
+        item.style.cursor = "pointer";
+        item.addEventListener("click", () => show(diagram, edge.id));
+      }
+      if (paths[i]) paths[i].style.strokeWidth = "2.5px";
+    });
+  }
   async function draw() {
-    const diagrams = await api("GET", `applications/${enc(state.app)}/diagram?status=${[...chosen].join(",")}&rejected=${rejected ? 1 : 0}`);
+    const query = `status=${[...chosen].join(",")}&rejected=${rejected ? 1 : 0}` + (layers ? `&layers=${[...layers].map(enc).join(",")}` : "");
+    const diagrams = await api("GET", `applications/${enc(state.app)}/diagram?${query}`);
     fill(holder, "");
+    const main = diagrams.find((d) => d.kind === "architecture");
+    if (main && main.layers && (main.nodes.length > 40 || layers)) {
+      if (!layers) layers = new Set(main.layers);
+      fill(filterRow, el("strong", null, "Layers:"), main.layers.concat(LAYER_ALL.filter((l) => !main.layers.includes(l) && layers.has(l))).map((name) => el("label", { class: "inline" },
+        el("input", { type: "checkbox", checked: layers.has(name), onchange: (e) => { e.target.checked ? layers.add(name) : layers.delete(name); draw(); } }), name)));
+    }
     if (!diagrams.length) { holder.append("No components or connections were found."); return; }
     for (const [n, diagram] of diagrams.entries()) {
-      const box = el("div", null, el("h3", null, diagram.title), el("p", { class: "muted" }, diagram.caption || ""));
+      const box = el("div", { class: "diagram-box" }, el("h3", null, diagram.title), el("p", { class: "muted" }, diagram.caption || ""));
       holder.append(box);
+      let svgNode = null;
       try {
         const { svg } = await window.mermaid.render(`diagram-${Date.now()}-${n}`, diagram.text);
         const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
         if (parsed.querySelector("parsererror")) throw new Error("the diagram could not be drawn");
-        box.append(document.importNode(parsed.documentElement, true));
+        svgNode = document.importNode(parsed.documentElement, true);
+        box.append(svgNode);
+        const view = (svgNode.getAttribute("viewBox") || "").split(/\s+/).map(Number);
+        if (view.length === 4 && view[2] > 0) {                      // draw at natural size and scroll, instead of shrinking a wide diagram to a speck
+          svgNode.style.maxWidth = "none"; svgNode.style.width = Math.min(view[2], 2600) + "px"; svgNode.style.height = "auto";
+        }
+        wire(svgNode, diagram);
       } catch (error) { box.append(el("p", { class: "notstated" }, "Diagram could not be drawn: " + error.message), el("pre", { class: "json" }, diagram.text)); }
+      box.append(el("div", { class: "row" }, legend(diagram),
+        svgNode ? el("button", { type: "button", class: "small", onclick: () => saveSvg(svgNode, diagram.title) }, "Download SVG") : null,
+        el("a", { class: "button small", href: `/api/applications/${enc(state.app)}/diagram.drawio?id=${enc(diagram.id)}`, download: "diagram.drawio" }, "Download draw.io")));
       box.append(el("details", null, el("summary", null, "Elements"), el("ul", { class: "plain" },
         diagram.nodes.map((node) => el("li", null, el("button", { class: "small", type: "button", onclick: () => show(diagram, node.id) }, node.label), badge(node.type, "muted"))),
         diagram.edges.map((edge) => { const from = diagram.nodes.find((x) => x.id === edge.from), to = diagram.nodes.find((x) => x.id === edge.to);
           return el("li", null, el("button", { class: "small", type: "button", onclick: () => show(diagram, edge.id) }, `${from.label} → ${to.label}`), badge(edge.label, "muted"), badge(edge.status), edge.modality && edge.modality !== "stated" ? badge(edge.modality, "muted") : null); }))));
     }
   }
+  function saveSvg(svg, title) {
+    const clone = svg.cloneNode(true);
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" });
+    const link = el("a", { href: URL.createObjectURL(blob), download: title.replace(/[^\w]+/g, "-") + ".svg" });
+    document.body.append(link); link.click(); link.remove();
+  }
   function show(diagram, id) {
     const info = diagram.element_map[id];
     const node = diagram.nodes.find((x) => x.id === id), edge = diagram.edges.find((x) => x.id === id);
-    const target = node ? ["entity", node.entity] : ["relationship", edge.relationship];
-    fill(detail, el("header", null, el("strong", null, node ? node.label : `${diagram.nodes.find((x) => x.id === edge.from).label} ${edge.label} ${diagram.nodes.find((x) => x.id === edge.to).label}`),
-      reviewButtons(target[0], target[1], { state: node ? node.review : (state.doc.relationships.find((r) => r.id === edge.relationship) || { review: { state: "unreviewed" } }).review.state })),
+    const label = (x) => diagram.nodes.find((n) => n.id === x).label;
+    let target = null, review = "unreviewed";
+    if (node && node.type !== "claim") { target = ["entity", node.entity]; review = node.review; }
+    else if (edge && edge.relationship) { target = ["relationship", edge.relationship]; review = (state.doc.relationships.find((r) => r.id === edge.relationship) || { review: { state: "unreviewed" } }).review.state; }
+    fill(detail, el("header", null, el("strong", null, node ? node.label : `${label(edge.from)} ${edge.label} ${label(edge.to)}`),
+      target ? reviewButtons(target[0], target[1], { state: review }) : null),
+      node && node.claim ? el("p", { class: "muted" }, `Field "${node.claim.replace(/_/g, " ")}" of the AI component (${node.status}).`) : null,
       info.evidence.length ? info.evidence.map(quoteBox) : el("p", { class: "notstated" }, "No quote is attached to this element."));
   }
   await draw();
 }
+const LAYER_ALL = ["Users", "Channels", "Application services", "AI layer", "Data stores", "External systems"];
 function sideBox(side) {
   return el("div", null, el("strong", null, String(side.value)), side.evidence.map(quoteBox), el("div", { class: "muted" }, `${side.file}, unit ${side.unit_id.split(":").slice(1).join(":")}`));
 }

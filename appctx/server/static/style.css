@@ -59,3 +59,6 @@ dialog form { display: flex; flex-direction: column; gap: 10px; }
 .counts { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 14px; }
 .count { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; min-width: 112px; background: #fafbfd; }
 .count b { display: block; font-size: 1.3rem; }
+
+.diagram-box { overflow-x: auto; margin-bottom: 18px; }
+.diagram-box svg g.node:focus-visible { outline: 3px solid #7aa7ff; }

@@ -160,8 +160,20 @@ def make_handler(data_dir, port):
                 if doc is None:
                     raise Problem(404, "no finished run yet")
                 statuses = set(query["status"].split(",")) if query.get("status") else None
+                layers = set(query["layers"].split(",")) if query.get("layers") else None
                 supplied = [d for d in doc["diagrams"] if d["source"] == "supplied"]
-                return self.json(200, supplied + generate(doc, show_rejected=query.get("rejected") == "1", statuses=statuses))
+                return self.json(200, supplied + generate(doc, show_rejected=query.get("rejected") == "1", statuses=statuses, layers=layers))
+            if method == "GET" and rest == ["diagram.drawio"]:
+                from ..diagrams.generate import generate, to_drawio
+                doc = service.current_export(store, name, query.get("run"))
+                if doc is None:
+                    raise Problem(404, "no finished run yet")
+                every = [d for d in doc["diagrams"] if d["source"] == "supplied"] + generate(doc)
+                chosen = next((d for d in every if d["id"] == query.get("id")), None)
+                if chosen is None:
+                    raise Problem(404, "no such diagram")
+                return self.send(200, to_drawio(chosen), "application/xml; charset=utf-8",
+                                 {"Content-Disposition": 'attachment; filename="diagram.drawio"'})
             if method == "GET" and len(rest) >= 2 and rest[0] == "query":
                 doc = service.current_export(store, name, query.get("run"))
                 if doc is None:
