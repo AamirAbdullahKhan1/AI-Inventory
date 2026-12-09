@@ -1,0 +1,113 @@
+"""Self-check: the export is verified against the documents and its own contract. Any failure fails the run."""
+import json
+from pathlib import Path
+
+import jsonschema
+
+from ..extract import verify
+from .context import SECTION_ORDER
+
+SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "app_context.schema.json"
+CLASSIFIED = {"modality", "polarity", "kind", "autonomy"}
+
+
+def load_schema():
+    return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def all_entities(doc):
+    for name in SECTION_ORDER:
+        for entity in doc[name]:
+            yield entity
+            for child in entity.get("acceptance_criteria", []):
+                yield child
+
+
+def check(doc, index):
+    failures, count = [], 0
+
+    def fail(where, message):
+        failures.append({"where": where, "message": message})
+
+    def expect(ok, where, message):
+        nonlocal count
+        count += 1
+        if not ok:
+            fail(where, message)
+
+    try:
+        jsonschema.Draft202012Validator(load_schema()).validate(doc)
+        count += 1
+    except jsonschema.ValidationError as error:
+        fail("/".join(str(p) for p in error.absolute_path) or "(root)", f"schema: {error.message[:200]}")
+    except jsonschema.SchemaError as error:
+        fail("schema", f"the schema itself is invalid: {error.message[:200]}")
+
+    ids_seen, entity_ids = set(), set()
+    for entity in all_entities(doc):
+        expect(entity["id"] not in entity_ids, entity["id"], "duplicate entity id")
+        entity_ids.add(entity["id"])
+        for field, claims in entity["claims"].items():
+            for item in claims:
+                where = f"{entity['name']}.{field}"
+                check_claim(item, where, index, expect, field)
+    for rel in doc["relationships"]:
+        expect(rel["id"] not in ids_seen, rel["id"], "duplicate relationship id")
+        ids_seen.add(rel["id"])
+        expect(rel["from"] in entity_ids and rel["to"] in entity_ids, rel["id"], "relationship endpoint does not exist")
+        expect(bool(rel["evidence"]) or rel["extractor"] == "human", rel["id"], "relationship has no evidence")
+        for point in rel["evidence"]:
+            expect(check_point(point, index) is None, rel["id"], f"relationship evidence: {check_point(point, index)}")
+        expect(rel["status"] != "stated" or rel["check"]["outcome"] == "pass", rel["id"],
+               "a stated relationship must have passed its checks")
+    for row in doc["conflicts"]:
+        for side in row["sides"]:
+            for point in side["evidence"]:
+                expect(check_point(point, index) is None, row["id"], f"conflict evidence: {check_point(point, index)}")
+        expect(row["entity"] in entity_ids, row["id"], "conflict names an unknown entity")
+    for row in doc["gaps"]:
+        expect(row["entity"] in entity_ids, row["id"], "gap names an unknown entity")
+        for point in row["evidence"]:
+            expect(check_point(point, index) is None, row["id"], f"gap evidence: {check_point(point, index)}")
+    for row in doc["merge_suggestions"]:
+        expect(all(e in entity_ids for e in row["entities"]), row["id"], "merge suggestion names an unknown entity")
+    for diagram in doc["diagrams"]:
+        mapped = set(diagram["element_map"])
+        for element in diagram["nodes"] + diagram["edges"]:
+            expect(element["id"] in mapped, diagram["id"], f"diagram element {element['id']} has no element_map entry")
+        for key, entry in diagram["element_map"].items():
+            for point in entry.get("evidence", []):
+                expect(check_point(point, index) is None, diagram["id"], f"diagram evidence: {check_point(point, index)}")
+    return {"checks": count, "failures": failures, "passed": not failures}
+
+
+def check_point(point, index):
+    if point.get("type") == "diagram":
+        return None if point.get("label") is not None and point.get("element_id") else "diagram evidence needs element_id and label"
+    return verify.check_evidence(index, point)
+
+
+def check_claim(item, where, index, expect, field):
+    status = item["status"]
+    for point in item["evidence"]:
+        expect(check_point(point, index) is None, where, f"evidence: {check_point(point, index)}")
+    if item["extractor"] == "human":
+        return
+    if status == "stated":
+        expect(bool(item["evidence"]), where, "a stated claim needs evidence")
+        if field in CLASSIFIED:
+            expect("basis" in item, where, "a stated classification needs a cue span (basis)")
+        value = item["value"]
+        if isinstance(value, str) and "basis" not in item and item["evidence"] and item["evidence"][0].get("type") == "document":
+            expect(verify.value_in_quote(value, " ".join(p["quote"] for p in item["evidence"])), where,
+                   f"stated value '{value[:40]}' does not appear in its quote")
+        if "basis" in item:
+            point = item["evidence"][0]
+            expect(item["basis"]["cue"] in point["quote"] or item["basis"]["cue"].casefold() in point["quote"].casefold(), where,
+                   "classification cue is not inside the quote")
+    elif status == "inferred":
+        if field in CLASSIFIED and item.get("rule") == "model_classification":
+            expect(item["extractor"] == "model", where, "a model classification must be marked extractor=model")
+        expect(bool(item.get("rule")) and bool(item.get("inferred_from")), where, "an inferred claim needs a rule and its sources")
+    elif status == "missing":
+        expect(bool(item.get("note")), where, "a missing claim needs a note saying what was searched")

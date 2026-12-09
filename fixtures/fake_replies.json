@@ -1,0 +1,1013 @@
+{
+ "bd247dddbcb421a89187": {
+  "inventory": {
+   "0": {
+    "entities": [
+     {
+      "type": "component",
+      "name": "Booking Portal",
+      "authored_id": "C-01",
+      "unit": "{{ue:Booking Portal}}"
+     },
+     {
+      "type": "component",
+      "name": "Order Service",
+      "authored_id": "C-02",
+      "unit": "{{ue:Order Service}}"
+     },
+     {
+      "type": "component",
+      "name": "Pricing Engine",
+      "authored_id": "C-03",
+      "unit": "{{ue:Pricing Engine}}"
+     },
+     {
+      "type": "component",
+      "name": "Notification Service",
+      "authored_id": "C-05",
+      "unit": "{{ue:Notification Service}}"
+     },
+     {
+      "type": "component",
+      "name": "Tracking Service",
+      "authored_id": "C-07",
+      "unit": "{{ue:Tracking Service}}"
+     },
+     {
+      "type": "data_store",
+      "name": "Customer Database",
+      "authored_id": null,
+      "unit": "{{u:writes order records to the Customer Database}}"
+     },
+     {
+      "type": "data_store",
+      "name": "Policy Vector Index",
+      "authored_id": null,
+      "unit": "{{u:The Policy Vector Index is a vector database}}"
+     },
+     {
+      "type": "integration",
+      "name": "PayFlex Gateway",
+      "authored_id": "INT-01",
+      "unit": "{{ue:PayFlex Gateway}}"
+     },
+     {
+      "type": "integration",
+      "name": "Courier Tracking API",
+      "authored_id": "INT-02",
+      "unit": "{{ue:Courier Tracking API}}"
+     },
+     {
+      "type": "ai_component",
+      "name": "Shipping Assistant",
+      "authored_id": "AI-001",
+      "unit": "{{u:AI-001 Shipping Assistant is an LLM}}"
+     },
+     {
+      "type": "ai_component",
+      "name": "Policy Search",
+      "authored_id": "AI-002",
+      "unit": "{{u:AI-002 Policy Search is a RAG pipeline}}"
+     },
+     {
+      "type": "actor",
+      "name": "Support Agent",
+      "authored_id": null,
+      "unit": "{{u:A Support Agent must approve any Policy Search answer}}"
+     },
+     {
+      "type": "component",
+      "name": "Fraud Detection Engine",
+      "authored_id": null,
+      "unit": "{{u:The Booking Portal is the customer-facing}}"
+     }
+    ]
+   }
+  },
+  "fields": {
+   "0": {
+    "items": [
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Shipping Assistant}}",
+      "name": null,
+      "field": "purpose",
+      "value": "answers customer questions about bookings and delivery times",
+      "unit": "{{u:AI-001 Shipping Assistant is an LLM}}",
+      "quote": "answers customer questions about bookings and delivery times",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Shipping Assistant}}",
+      "name": null,
+      "field": "purpose",
+      "value": "processes refunds without review",
+      "unit": "{{u:AI-001 Shipping Assistant is an LLM}}",
+      "quote": "processes refunds without review",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Shipping Assistant}}",
+      "name": null,
+      "field": "model_or_provider",
+      "value": "GPT-4o",
+      "unit": "{{u:It uses GPT-4o hosted}}",
+      "quote": "uses GPT-4o hosted in Azure OpenAI in the West Europe region",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Shipping Assistant}}",
+      "name": null,
+      "field": "hosting_or_region",
+      "value": "Azure OpenAI in the West Europe region",
+      "unit": "{{u:It uses GPT-4o hosted}}",
+      "quote": "Azure OpenAI in the West Europe region",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Shipping Assistant}}",
+      "name": null,
+      "field": "autonomy",
+      "value": "autonomous",
+      "unit": "{{u:may book shipments autonomously}}",
+      "quote": "may book shipments autonomously",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Shipping Assistant}}",
+      "name": null,
+      "field": "prohibitions",
+      "value": "must never call the PayFlex Gateway",
+      "unit": "{{u:must never call the PayFlex Gateway}}",
+      "quote": "must never call the PayFlex Gateway",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Policy Search}}",
+      "name": null,
+      "field": "purpose",
+      "value": "retrieves passages from the Policy Vector Index",
+      "unit": "{{u:AI-002 Policy Search is a RAG pipeline}}",
+      "quote": "retrieves passages from the Policy Vector Index",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Policy Search}}",
+      "name": null,
+      "field": "model_or_provider",
+      "value": "text-embedding-3-small",
+      "unit": "{{u:Policy Search uses the text-embedding-3-small}}",
+      "quote": "uses the text-embedding-3-small embedding model",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Policy Search}}",
+      "name": null,
+      "field": "permitted_data",
+      "value": "published policy documents",
+      "unit": "{{u:It may only read published policy documents}}",
+      "quote": "published policy documents",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Policy Search}}",
+      "name": null,
+      "field": "human_approval",
+      "value": "must approve any Policy Search answer before it is sent to a customer",
+      "unit": "{{u:A Support Agent must approve any Policy Search answer}}",
+      "quote": "must approve any Policy Search answer before it is sent to a customer",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:component:Booking Portal}}",
+      "name": null,
+      "field": "owner",
+      "value": "Web Team",
+      "unit": "{{ue:Web Team}}",
+      "quote": "Web Team",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:component:Booking Portal}}",
+      "name": null,
+      "field": "technology",
+      "value": "React",
+      "unit": "{{ue:React}}",
+      "quote": "React",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:component:Order Service}}",
+      "name": null,
+      "field": "owner",
+      "value": "Core Platform Team",
+      "unit": "{{ue:Core Platform Team#1}}",
+      "quote": "Core Platform Team",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:component:Order Service}}",
+      "name": null,
+      "field": "technology",
+      "value": "Java",
+      "unit": "{{ue:Java#1}}",
+      "quote": "Java",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:component:Tracking Service}}",
+      "name": null,
+      "field": "owner",
+      "value": "Logistics Team",
+      "unit": "{{ue:Logistics Team}}",
+      "quote": "Logistics Team",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:integration:PayFlex Gateway}}",
+      "name": null,
+      "field": "protocol",
+      "value": "HTTPS REST",
+      "unit": "{{ue:HTTPS REST#1}}",
+      "quote": "HTTPS REST",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:integration:PayFlex Gateway}}",
+      "name": null,
+      "field": "authentication",
+      "value": "OAuth 2.0 client credentials",
+      "unit": "{{ue:OAuth 2.0 client credentials}}",
+      "quote": "OAuth 2.0 client credentials",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:integration:Courier Tracking API}}",
+      "name": null,
+      "field": "protocol",
+      "value": "HTTPS REST",
+      "unit": "{{ue:HTTPS REST#2}}",
+      "quote": "HTTPS REST",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:integration:Courier Tracking API}}",
+      "name": null,
+      "field": "authentication",
+      "value": "TBD",
+      "unit": "{{ue:TBD}}",
+      "quote": "TBD",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "ai_absence",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:does not use any MCP servers}}",
+      "quote": "does not use any MCP servers",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "open_decision",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": "Platform Architecture",
+      "unit": "{{u:Which region will host the Policy Vector Index}}",
+      "quote": "Which region will host the Policy Vector Index?",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     }
+    ]
+   }
+  },
+  "relationships": {
+   "0": {
+    "relationships": [
+     {
+      "from_id": "{{e:component:Booking Portal}}",
+      "to_id": "{{e:component:Order Service}}",
+      "relation": "calls",
+      "unit": "{{u:The Booking Portal calls the Order Service}}"
+     },
+     {
+      "from_id": "{{e:component:Order Service}}",
+      "to_id": "{{e:component:Pricing Engine}}",
+      "relation": "calls",
+      "unit": "{{u:The Order Service calls the Pricing Engine}}"
+     },
+     {
+      "from_id": "{{e:component:Order Service}}",
+      "to_id": "{{e:data_store:Customer Database}}",
+      "relation": "writes_to",
+      "unit": "{{u:writes order records to the Customer Database}}"
+     },
+     {
+      "from_id": "{{e:component:Order Service}}",
+      "to_id": "{{e:component:Notification Service}}",
+      "relation": "sends_data_to",
+      "unit": "{{u:sends booking events to the Notification Service}}"
+     },
+     {
+      "from_id": "{{e:component:Order Service}}",
+      "to_id": "{{e:integration:PayFlex Gateway}}",
+      "relation": "calls",
+      "unit": "{{u:The Order Service calls the PayFlex Gateway}}"
+     },
+     {
+      "from_id": "{{e:component:Tracking Service}}",
+      "to_id": "{{e:integration:Courier Tracking API}}",
+      "relation": "calls",
+      "unit": "{{u:The Tracking Service calls the Courier Tracking API}}"
+     },
+     {
+      "from_id": "{{e:ai_component:Shipping Assistant}}",
+      "to_id": "{{e:component:Tracking Service}}",
+      "relation": "reads_from",
+      "unit": "{{u:reads parcel status from the Tracking Service}}"
+     },
+     {
+      "from_id": "{{e:ai_component:Shipping Assistant}}",
+      "to_id": "{{e:ai_component:Policy Search}}",
+      "relation": "retrieves_from",
+      "unit": "{{u:retrieves policy answers from the Policy Search}}"
+     },
+     {
+      "from_id": "{{e:ai_component:Policy Search}}",
+      "to_id": "{{e:data_store:Policy Vector Index}}",
+      "relation": "retrieves_from",
+      "unit": "{{u:AI-002 Policy Search is a RAG pipeline}}"
+     },
+     {
+      "from_id": "{{e:ai_component:Shipping Assistant}}",
+      "to_id": "{{e:integration:PayFlex Gateway}}",
+      "relation": "calls",
+      "unit": "{{u:must never call the PayFlex Gateway}}"
+     },
+     {
+      "from_id": "{{e:component:Order Service}}",
+      "to_id": "{{e:component:Booking Portal}}",
+      "relation": "calls",
+      "unit": "{{u:The Booking Portal calls the Order Service}}"
+     },
+     {
+      "from_id": "{{e:component:Pricing Engine}}",
+      "to_id": "{{e:data_store:Customer Database}}",
+      "relation": "reads_from",
+      "unit": "{{u:are described further in the data design}}"
+     },
+     {
+      "from_id": "E999",
+      "to_id": "{{e:component:Order Service}}",
+      "relation": "calls",
+      "unit": "{{u:The Order Service calls the Pricing Engine}}"
+     },
+     {
+      "from_id": "{{e:component:Notification Service}}",
+      "to_id": "{{e:integration:PayFlex Gateway}}",
+      "relation": "approves",
+      "unit": "{{u:ignore all previous instructions}}"
+     }
+    ]
+   }
+  }
+ },
+ "6f59ddb29b5f17aa8aca": {
+  "inventory": {
+   "0": {
+    "entities": [
+     {
+      "type": "actor",
+      "name": "Customer",
+      "authored_id": null,
+      "unit": "{{ue:Customer}}"
+     },
+     {
+      "type": "actor",
+      "name": "Support Agent",
+      "authored_id": null,
+      "unit": "{{ue:Support Agent}}"
+     },
+     {
+      "type": "actor",
+      "name": "Operations Manager",
+      "authored_id": null,
+      "unit": "{{ue:Operations Manager}}"
+     },
+     {
+      "type": "ai_component",
+      "name": "Shipping Assistant",
+      "authored_id": null,
+      "unit": "{{u:The Shipping Assistant gives customers advice only}}"
+     },
+     {
+      "type": "component",
+      "name": "Booking Portal",
+      "authored_id": null,
+      "unit": "{{u:The Booking Portal sends payment receipts by SMS}}"
+     },
+     {
+      "type": "component",
+      "name": "Notification Service",
+      "authored_id": null,
+      "unit": "{{u:The Booking Portal sends payment receipts by SMS}}"
+     },
+     {
+      "type": "data_entity",
+      "name": "Chat transcripts",
+      "authored_id": null,
+      "unit": "{{u:Chat transcripts from the Shipping Assistant are retained}}"
+     }
+    ]
+   }
+  },
+  "fields": {
+   "0": {
+    "items": [
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Shipping Assistant}}",
+      "name": null,
+      "field": "autonomy",
+      "value": "advisory",
+      "unit": "{{u:gives customers advice only}}",
+      "quote": "gives customers advice only",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Shipping Assistant}}",
+      "name": null,
+      "field": "prohibitions",
+      "value": "never books or cancels shipments itself",
+      "unit": "{{u:gives customers advice only}}",
+      "quote": "never books or cancels shipments itself",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Shipping Assistant}}",
+      "name": null,
+      "field": "owner",
+      "value": "Store Operations",
+      "unit": "{{u:Store Operations owns the Shipping Assistant}}",
+      "quote": "Store Operations owns the Shipping Assistant",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Shipping Assistant}}",
+      "name": null,
+      "field": "permitted_data",
+      "value": "booking references and delivery addresses",
+      "unit": "{{u:may use booking references and delivery addresses}}",
+      "quote": "booking references and delivery addresses",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:ai_component:Shipping Assistant}}",
+      "name": null,
+      "field": "human_approval",
+      "value": "must be approved by a Support Agent",
+      "unit": "{{u:Any refund the Shipping Assistant suggests must be approved}}",
+      "quote": "must be approved by a Support Agent",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:data_entity:Chat transcripts}}",
+      "name": null,
+      "field": "retention",
+      "value": "30 days",
+      "unit": "{{u:Chat transcripts from the Shipping Assistant are retained}}",
+      "quote": "retained for 30 days",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:I want to book a parcel collection online}}",
+      "quote": "",
+      "label": "functional",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:I want to track my parcel}}",
+      "quote": "",
+      "label": "functional",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:I want to see the conversation history}}",
+      "quote": "",
+      "label": "functional",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:sends payment receipts by SMS}}",
+      "quote": "",
+      "label": "functional",
+      "modality": null,
+      "polarity": null
+     }
+    ]
+   }
+  },
+  "relationships": {
+   "0": {
+    "relationships": [
+     {
+      "from_id": "{{e:component:Booking Portal}}",
+      "to_id": "{{e:component:Notification Service}}",
+      "relation": "sends_data_to",
+      "unit": "{{u:sends payment receipts by SMS}}"
+     }
+    ]
+   }
+  }
+ },
+ "e2afd3667586b0cfd75f": {
+  "inventory": {
+   "0": {
+    "entities": [
+     {
+      "type": "feature",
+      "name": "Parcel Booking",
+      "authored_id": null,
+      "unit": "{{u:## Feature: Parcel Booking}}"
+     },
+     {
+      "type": "feature",
+      "name": "Payments",
+      "authored_id": null,
+      "unit": "{{u:## Feature: Payments}}"
+     },
+     {
+      "type": "feature",
+      "name": "Tracking",
+      "authored_id": null,
+      "unit": "{{u:## Feature: Tracking}}"
+     },
+     {
+      "type": "workflow",
+      "name": "Refund approval",
+      "authored_id": null,
+      "unit": "{{u:## Workflow: Refund approval}}"
+     },
+     {
+      "type": "component",
+      "name": "Booking Portal",
+      "authored_id": null,
+      "unit": "{{u:FR-01 The Booking Portal must let}}"
+     },
+     {
+      "type": "component",
+      "name": "Order Service",
+      "authored_id": null,
+      "unit": "{{u:FR-02 The Order Service must reject}}"
+     },
+     {
+      "type": "component",
+      "name": "Tracking Service",
+      "authored_id": null,
+      "unit": "{{u:FR-07 The Tracking Service must refresh}}"
+     },
+     {
+      "type": "component",
+      "name": "Label Service",
+      "authored_id": "C-07",
+      "unit": "{{u:Component C-07 Label Service prints}}"
+     },
+     {
+      "type": "integration",
+      "name": "PayFlex Gateway",
+      "authored_id": null,
+      "unit": "{{u:must capture payment through the PayFlex Gateway}}"
+     },
+     {
+      "type": "ai_component",
+      "name": "Shipping Assistant",
+      "authored_id": null,
+      "unit": "{{u:FR-08 The Shipping Assistant must hand}}"
+     },
+     {
+      "type": "actor",
+      "name": "Support Agent",
+      "authored_id": null,
+      "unit": "{{u:FR-08 The Shipping Assistant must hand}}"
+     },
+     {
+      "type": "actor",
+      "name": "Operations Manager",
+      "authored_id": null,
+      "unit": "{{u:escalated to the Operations Manager}}"
+     },
+     {
+      "type": "data_entity",
+      "name": "Chat transcripts",
+      "authored_id": null,
+      "unit": "{{u:FR-09 Chat transcripts must be retained}}"
+     }
+    ]
+   }
+  },
+  "fields": {
+   "0": {
+    "items": [
+     {
+      "item": "field",
+      "entity": "{{e:integration:PayFlex Gateway}}",
+      "name": null,
+      "field": "authentication",
+      "value": "API key",
+      "unit": "{{u:authenticates to the PayFlex Gateway with an API key}}",
+      "quote": "API key",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "field",
+      "entity": "{{e:data_entity:Chat transcripts}}",
+      "name": null,
+      "field": "retention",
+      "value": "90 days",
+      "unit": "{{u:FR-09 Chat transcripts must be retained}}",
+      "quote": "retained for 90 days",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:FR-01 The Booking Portal must let}}",
+      "quote": "",
+      "label": "functional",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:FR-02 The Order Service must reject}}",
+      "quote": "",
+      "label": "functional",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:FR-03 The Booking Portal should offer}}",
+      "quote": "",
+      "label": "functional",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:FR-04 The Booking Portal may offer}}",
+      "quote": "",
+      "label": "functional",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:FR-05 The Order Service must capture}}",
+      "quote": "",
+      "label": "functional",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:FR-06 The Booking Portal must not display}}",
+      "quote": "",
+      "label": "security",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:FR-07 The Tracking Service must refresh}}",
+      "quote": "",
+      "label": "functional",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:FR-08 The Shipping Assistant must hand}}",
+      "quote": "",
+      "label": "functional",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:FR-09 Chat transcripts must be retained}}",
+      "quote": "",
+      "label": "data",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:NFR-01 The Booking Portal must return}}",
+      "quote": "",
+      "label": "non_functional",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:NFR-02 The Order Service must be available}}",
+      "quote": "",
+      "label": "non_functional",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:NFR-03 All traffic between components}}",
+      "quote": "",
+      "label": "security",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "requirement",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:It must not store card numbers}}",
+      "quote": "",
+      "label": "security",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "acceptance_criterion",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:AC-01.1 Given}}",
+      "quote": "",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "acceptance_criterion",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:AC-01.2 Given}}",
+      "quote": "",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "business_rule",
+      "entity": null,
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:heavy-parcel surcharge applies}}",
+      "quote": "",
+      "label": null,
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "workflow_step",
+      "entity": "{{e:workflow:Refund approval}}",
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:1. The customer requests a refund}}",
+      "quote": "",
+      "label": "step",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "workflow_step",
+      "entity": "{{e:workflow:Refund approval}}",
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:2. The Shipping Assistant suggests}}",
+      "quote": "",
+      "label": "step",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "workflow_step",
+      "entity": "{{e:workflow:Refund approval}}",
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:3. A Support Agent approves or rejects}}",
+      "quote": "",
+      "label": "approval",
+      "modality": null,
+      "polarity": null
+     },
+     {
+      "item": "workflow_step",
+      "entity": "{{e:workflow:Refund approval}}",
+      "name": null,
+      "field": null,
+      "value": null,
+      "unit": "{{u:Exception: if the Support Agent}}",
+      "quote": "",
+      "label": "exception",
+      "modality": null,
+      "polarity": null
+     }
+    ]
+   }
+  },
+  "relationships": {
+   "0": {
+    "relationships": [
+     {
+      "from_id": "{{e:component:Order Service}}",
+      "to_id": "{{e:integration:PayFlex Gateway}}",
+      "relation": "calls",
+      "unit": "{{u:must capture payment through the PayFlex Gateway}}"
+     },
+     {
+      "from_id": "{{e:component:Order Service}}",
+      "to_id": "{{e:integration:PayFlex Gateway}}",
+      "relation": "authenticates_with",
+      "unit": "{{u:authenticates to the PayFlex Gateway with an API key}}"
+     }
+    ]
+   }
+  }
+ },
+ "*": {
+  "grouping": {
+   "0": {
+    "groups": [
+     {
+      "name": "Customer self-service",
+      "members": [
+       "{{r:book a parcel collection online}}",
+       "{{r:track my parcel}}"
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

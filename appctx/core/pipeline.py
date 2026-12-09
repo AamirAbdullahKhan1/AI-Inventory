@@ -1,0 +1,173 @@
+"""One run: read the latest revision of each file, extract, resolve, check, store."""
+from datetime import date
+import traceback
+
+from ..extract import features, passes, relations, sections as sectioning, verify
+from ..model import Gateway, ModelError, ModelMiss
+from ..resolve import analyse, conflicts as find_conflicts, gaps as find_gaps, merge
+from . import ids
+
+STATUS_ORDER = ("failed", "partial", "needs_review", "complete")
+
+
+def worst(statuses):
+    for status in STATUS_ORDER:
+        if status in statuses:
+            return status
+    return "complete"
+
+
+def evidence_units(entity):
+    out = set()
+    for claims in entity["claims"].values():
+        for item in claims:
+            out.update(e["unit_id"] for e in item["evidence"])
+    return out
+
+
+def apply_authority(entities, excluded_units, index):
+    """Drop claims whose evidence lies wholly in excluded units; return what was dropped for source_authority."""
+    dropped = []
+    for entity in list(entities.values()):
+        for field, claims in list(entity["claims"].items()):
+            keep = []
+            for item in claims:
+                points = item["evidence"]
+                if points and all(p["unit_id"] in excluded_units for p in points):
+                    dropped.append({"entity": entity["name"], "type": entity["type"], "field": field, "value": item["value"],
+                                    "artifact_id": points[0]["artifact_id"], "unit_id": points[0]["unit_id"],
+                                    "quote": points[0]["quote"]})
+                else:
+                    keep.append(item)
+            if keep:
+                entity["claims"][field] = keep
+            else:
+                del entity["claims"][field]
+        if not any(c["evidence"] for cs in entity["claims"].values() for c in cs):
+            del entities[entity["id"]]      # only placeholders (missing claims) remain: nothing of it is in an included source
+    return dropped
+
+
+def coverage_for(doc, ledger, entities, relationship_unreviewed, sent_failed):
+    units = ledger["units"]
+    body = [u for u in units if u["origin"] in ("body", "table_cell", "text_box")]
+    referenced = set()
+    for entity in entities.values():
+        if doc.aid in entity["sources"]:
+            referenced |= {u for u in evidence_units(entity) if u.startswith(doc.aid)}
+    failed_units = {u for item in sent_failed for u in item["units"]}
+    unprocessed = [u for u in body if u["id"] in failed_units]
+    artifact = ledger["artifact"]
+    return {"artifact_id": doc.aid, "filename": artifact["filename"], "blocks": len(ledger["blocks"]), "units": len(units),
+            "tables_found": artifact.get("counts", {}).get("tables_found", 0),
+            "units_with_a_record": len([u for u in units if u["id"] in referenced]),
+            "units_unprocessed": len(unprocessed), "units_without_record": len(units) - len(referenced) - len(unprocessed),
+            "regions_not_read": artifact.get("regions_not_read", []), "pages_unread": artifact.get("unread_pages", []),
+            "candidate_relationship_sentences_not_reviewed": relationship_unreviewed,
+            "unprocessed_share": round(len(unprocessed) / len(body), 3) if body else 0.0}
+
+
+def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concurrency=4, log=lambda m: None):
+    as_of = as_of or date.today()
+    gateway = Gateway(provider, budget=budget, concurrency=concurrency)
+    notes, file_status, coverages, authority_records = [], {}, [], []
+    docs, ledgers, excluded = [], [], set()
+    latest = store.latest_artifacts(app["id"])
+    for item in latest:
+        ledger = store.ledger(item["artifact_id"])
+        ledgers.append(ledger)
+    index = verify.Index(ledgers)
+    log(f"{len(latest)} file(s) to process in mode '{provider.mode}'")
+    modeled = provider.mode != "off"
+    for item, ledger in zip(latest, ledgers):
+        role = ledger["artifact"].get("role")
+        if role != "document":
+            file_status[item["artifact_id"]] = "not_parsed" if role == "image" else "parsed"
+            continue
+        doc = passes.Doc(app["name"], ledger)
+        docs.append(doc)
+        records, gone = analyse(index, ledger, as_of)
+        authority_records += records
+        excluded |= gone
+        if not ledger["units"]:
+            file_status[doc.aid] = "not_parsed"
+            continue
+        if not modeled:
+            file_status[doc.aid] = "parsed"
+            continue
+        parts = sectioning.build_sections(ledger)
+        log(f"{ledger['artifact']['filename']}: {len(parts)} section(s)")
+        passes.inventory(gateway, doc, index, parts)
+        passes.fields(gateway, doc, index, parts)
+        log(f"{ledger['artifact']['filename']}: {len(doc.entities)} entities, {len(doc.rejected)} rejected")
+    entities, suggestions = merge(app["name"], docs)
+    dropped = apply_authority(entities, excluded, index)
+    if modeled:
+        features.group_features(gateway, app["name"], entities, index)
+    ordered = sorted(entities.values(), key=lambda e: (e["type"], e["name"].casefold(), e["id"]))
+    graph_entities = [(f"E{n}", e) for n, e in enumerate(
+        [e for e in ordered if e["type"] not in ("requirement", "acceptance_criterion", "business_rule", "open_decision", "ai_absence")], 1)]
+    all_relationships, unreviewed_by_doc = {}, {}
+    if modeled:
+        for doc in docs:
+            found, unread = relations.relationships(gateway, doc, index, graph_entities)
+            unreviewed_by_doc[doc.aid] = unread
+            for rel in found:
+                if rel["evidence"][0]["unit_id"] in excluded:
+                    continue
+                kept = all_relationships.setdefault(rel["id"], rel)
+                if kept is not rel:
+                    if kept["status"] != "stated" and rel["status"] == "stated":     # the source whose wording confirms it wins
+                        kept.update(status="stated", check=rel["check"], modality=rel["modality"])
+                        kept["evidence"] = rel["evidence"] + kept["evidence"]
+                    else:
+                        kept["evidence"] += rel["evidence"]
+                    kept["sources"] = sorted(set(kept["sources"]) | set(rel["sources"]))
+    rejected = [r for doc in docs for r in doc.rejected]
+    failures = [dict(f, artifact_id=doc.aid) for doc in docs for f in doc.failed_sections]
+    for doc in docs:
+        mine = [f for f in failures if f["artifact_id"] == doc.aid]
+        coverages.append(coverage_for(doc, doc.ledger, entities, unreviewed_by_doc.get(doc.aid, 0), mine))
+        file_status[doc.aid] = ("failed" if mine and len(mine) >= 1 and not doc.entities else
+                                "extracted" if any(doc.aid in e["sources"] for e in entities.values()) else
+                                "no_entities_extracted" if modeled else "parsed")
+    for number, entity in enumerate(ordered):
+        entity.pop("_name_unit", None)
+    conflict_rows = find_conflicts(entities, index)
+    gap_rows = find_gaps(entities, index)
+    sources = [{"artifact_id": i["artifact_id"], "filename": i["filename"], "logical_name": i["logical_name"],
+                "revision": i["revision"], "role": i["role"], "status": file_status.get(i["artifact_id"], "parsed")}
+               for i in latest]
+    suggestion_rows = [{"id": ids.stable_id("m", *s["entities"], s["kind"]), "kind": s["kind"], "entities": s["entities"],
+                        "reason": s["reason"], "review": ids.review()} for s in suggestions]
+    rel_rows = sorted(all_relationships.values(), key=lambda r: r["id"])
+    problems = []
+    if not modeled:
+        problems.append("model mode is off: the prose of the documents was not analysed")
+    if failures:
+        problems.append(f"{len(failures)} region(s) could not be read")
+    if gateway.stop_reason:
+        problems.append(gateway.stop_reason)
+    if any(c["unprocessed_share"] > 0.3 for c in coverages):
+        problems.append("more than 30% of body units were not processed")
+    if any(c["regions_not_read"] or c["pages_unread"] for c in coverages if any(
+            r.get("kind") not in ("image",) for r in c["regions_not_read"]) or c["pages_unread"]):
+        problems.append("parts of a document were not read")
+    review_reasons = []
+    if conflict_rows:
+        review_reasons.append(f"{len(conflict_rows)} conflict(s)")
+    if suggestion_rows:
+        review_reasons.append(f"{len(suggestion_rows)} merge suggestion(s)")
+    if any(r["status"] == "unverified" for r in rel_rows) or any("relation" in r["proposal"] or "from_id" in r["proposal"] for r in rejected):
+        review_reasons.append("unverified or rejected relationships")
+    if any(a["effect"] == "unknown" for a in authority_records):
+        review_reasons.append("unknown source authority")
+    if any(e["name_origin"] == "composed" for e in entities.values()):
+        review_reasons.append("composed names")
+    status = "partial" if problems else "needs_review" if review_reasons else "complete"
+    results = {"entities": ordered, "relationships": rel_rows, "conflicts": conflict_rows + suggestion_rows, "gaps": gap_rows,
+              "diagrams": [], "rejected": [dict(r, id=f"x{n}") for n, r in enumerate(rejected)]}
+    meta = {"as_of": as_of.isoformat(), "usage": gateway.usage.snapshot(), "coverage": coverages, "sources": sources,
+            "source_authority": {"records": authority_records, "excluded": dropped},
+            "problems": problems, "review_reasons": review_reasons, "pipeline_status": status}
+    return results, meta

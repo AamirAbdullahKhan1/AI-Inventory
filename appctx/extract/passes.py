@@ -1,0 +1,350 @@
+"""Passes 1 and 2. The model proposes; code verifies every proposal and builds all evidence."""
+import re
+
+from ..core import ids
+from ..core.vocab import AI_FIELDS, FIELDS
+from ..ledger.identifiers import PATTERN as ID_PATTERN
+from ..model import ModelMiss, Truncated
+from . import cues, verify
+from .prompts import facts_request, inventory_request
+from .sections import split
+
+INJECTION = re.compile(r"\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+)?(?:previous|prior|the above|earlier)?\s*instructions?\b|"
+                       r"\bsystem prompt\b.*\bignore\b|\bas an ai\b", re.I)
+ENUM_FIELDS = {"autonomy": cues.autonomy}
+
+
+class Doc:
+    """Everything extracted from one document, before cross-document resolution."""
+    def __init__(self, application, ledger):
+        self.application, self.ledger = application, ledger
+        self.aid = ledger["artifact"]["artifact_id"]
+        self.entities = {}            # id -> entity
+        self.rejected = []
+        self.failed_sections = []
+        self.refs = {}                # "E1" -> entity id
+        self.requirements = []        # entity ids in document order
+
+    def reject(self, proposal, reason, unit=None):
+        self.rejected.append({"artifact_id": self.aid, "proposal": proposal, "reason": reason,
+                              "source_unit": unit["id"] if unit else None})
+
+    def entity_list(self):
+        return [(ref, self.entities[eid]) for ref, eid in self.refs.items()]
+
+
+def run_sections(gateway, sections, build, handle, doc):
+    """Send one request per section. A cut-off reply splits the section; other failures mark it unread."""
+    pending = list(sections)
+    while pending:
+        results = gateway.run_many([build(s) for s in pending])
+        retry = []
+        for section, (_, outcome) in zip(pending, results):
+            if isinstance(outcome, Truncated):
+                halves = split(section)
+                if halves:
+                    retry.extend(halves)
+                    continue
+            if isinstance(outcome, ModelMiss):
+                raise outcome        # a replay or fake miss is an error, never a reason to go live
+            if isinstance(outcome, Exception):
+                doc.failed_sections.append({"section": section.index, "reason": str(outcome),
+                                            "units": [u["id"] for u in section.units]})
+                continue
+            handle(section, outcome.data)
+        pending = retry
+
+
+def row_units(index, unit):
+    if unit.get("row") is None:
+        return []
+    return [u for u in index.units.values() if u["block_id"] == unit["block_id"] and u.get("row") == unit["row"]]
+
+
+def authored_evidence(index, unit, authored_id):
+    """An authored id must be written in the same unit or, for tables, in the same row."""
+    for candidate in [unit] + row_units(index, unit):
+        found = verify.locate(candidate, authored_id)
+        if found:
+            return verify.evidence(index, candidate, *found)
+    return None
+
+
+def inventory(gateway, doc, index, sections):
+    def handle(section, data):
+        for item in data["entities"]:
+            unit = section.unit_map.get(item["unit"])
+            if unit is None:
+                doc.reject(item, "cited unit does not exist in the section")
+                continue
+            if INJECTION.search(unit["text"]) and not verify.locate_name(unit, item["name"]):
+                doc.reject(item, "unit contains instruction-like text and the name is not in it", unit)
+                continue
+            span = verify.locate_name(unit, item["name"])
+            if span is None:
+                doc.reject(item, "name does not appear in the cited unit", unit)
+                continue
+            entity = ids.new_entity(doc.application, item["type"], item["name"].strip())
+            evidence = verify.evidence(index, unit, *span)
+            entity["name"] = index.blocks[unit["block_id"]]["original_text"][span[0]:span[1]]
+            found = doc.entities.get(entity["id"])
+            if found is None:
+                found = doc.entities[entity["id"]] = entity
+                found["sources"] = [doc.aid]
+                ids.add_claim(found, "name", ids.stated(found["name"], evidence, "model", subject_link="model"))
+                found["_name_unit"] = unit["id"]
+            if item.get("authored_id"):
+                proof = authored_evidence(index, unit, item["authored_id"])
+                if proof is None:
+                    doc.reject(item, "authored id is not written in the cited unit or its table row", unit)
+                elif not found.get("authored_id"):
+                    found["authored_id"] = item["authored_id"]
+                    ids.add_claim(found, "authored_id", ids.stated(item["authored_id"], proof, "model"))
+    run_sections(gateway, sections, inventory_request, handle, doc)
+    for number, entity in enumerate(sorted(doc.entities.values(), key=lambda e: e["_name_unit"]), 1):
+        doc.refs[f"E{number}"] = entity["id"]
+    return doc
+
+
+def names_in(unit, entity):
+    labels = [entity["name"]] + entity["aliases"]
+    return any(verify.locate_name(unit, label) for label in labels)
+
+
+def subject_for(doc, index, unit, entity):
+    """Is the unit about this entity? named | adjacent (pronoun, previous unit names exactly one entity) | model."""
+    if names_in(unit, entity):
+        return "named"
+    if unit.get("row") is not None and any(names_in(other, entity) for other in row_units(index, unit)):
+        return "row"
+    block_units = [u for u in doc.ledger["units"] if u["block_id"] == unit["block_id"]]
+    place = block_units.index(unit)
+    if place > 0 and re.match(r"\W*(?:it|this|they|these|the latter)\b", unit["text"], re.I):
+        previous = block_units[place - 1]
+        named = [e for e in doc.entities.values() if e["type"] not in ("feature", "workflow", "actor") and names_in(previous, e)]
+        if len(named) == 1 and named[0]["id"] == entity["id"]:
+            return "adjacent"
+    return "model"
+
+
+def add_field(doc, index, entity, field, unit, quote, value, link):
+    evidence = verify.unit_evidence(index, unit, quote)
+    if evidence is None:
+        doc.reject({"entity": entity["name"], "field": field, "quote": quote}, "quote does not appear in the cited unit", unit)
+        return
+    note = "subject attributed by the model; review" if link == "model" else None
+    if field in ENUM_FIELDS:
+        cue = ENUM_FIELDS[field](evidence["quote"])
+        if cue:
+            ids.add_claim(entity, field, ids.stated(cue[0], evidence, "rule", note=note, subject_link=link,
+                                                    basis={"cue": cue[1], "start": cue[2], "end": cue[3]}))
+        else:
+            ids.add_claim(entity, field, ids.claim(value, "inferred", evidence=[evidence], extractor="model",
+                                                   rule="model_classification", inferred_from=[evidence["unit_id"]],
+                                                   note=note, subject_link=link))
+        return
+    if value is None or not verify.value_in_quote(value, evidence["quote"]):
+        doc.reject({"entity": entity["name"], "field": field, "value": value}, "value is not contained in its quote", unit)
+        return
+    if cues.is_placeholder(value):
+        ids.add_claim(entity, "undecided" if entity["type"] == "ai_component" else field,
+                      ids.stated(value, evidence, "model", note="placeholder, not decided", subject_link=link))
+        return
+    ids.add_claim(entity, field, ids.stated(value, evidence, "model", note=note, subject_link=link))
+
+
+def lead_id(unit):
+    match = ID_PATTERN.match(re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", unit["text"]).strip())
+    return match[0] if match else None
+
+
+def add_requirement(doc, index, item, unit, kind):
+    evidence = verify.unit_evidence(index, unit)
+    text = unit["text"].strip()
+    if item["quote"].strip() and verify.locate(unit, item["quote"]) is None:
+        doc.reject(item, "quote does not appear in the cited unit", unit)
+        return None
+    authored = lead_id(unit)
+    name = authored or " ".join(text.split())
+    entity = ids.new_entity(doc.application, "requirement", name, authored_id=authored,
+                            display_name=None if authored else (name[:60] + ("..." if len(name) > 60 else "")))
+    if entity["id"] in doc.entities:
+        return doc.entities[entity["id"]]
+    entity["sources"] = [doc.aid]
+    ids.add_claim(entity, "text", ids.stated(text, evidence, "parser"))
+    for field, fn, model_value in (("modality", cues.modality, item.get("modality")),
+                                   ("polarity", cues.polarity, item.get("polarity"))):
+        cue = fn(text)
+        if cue:
+            ids.add_claim(entity, field, ids.stated(cue[0], verify.unit_evidence(index, unit, cue[1]), "rule",
+                                                    basis={"cue": cue[1], "start": cue[2], "end": cue[3]}))
+        elif model_value:
+            ids.add_claim(entity, field, ids.claim(model_value, "inferred", evidence=[evidence], rule="model_classification",
+                                                   inferred_from=[evidence["unit_id"]]))
+        else:
+            ids.add_claim(entity, field, ids.claim(None, "missing", extractor="rule", rule="no_modal_cue",
+                                                   note=f"no modal word (must, should, may) found in {unit['id']}"))
+    cue = cues.requirement_kind(text)
+    label = item.get("label") or "functional"
+    if cues.metric(text):
+        label = "non_functional"
+    if cue:
+        ids.add_claim(entity, "kind", ids.stated(cue[0], verify.unit_evidence(index, unit, cue[1]), "rule",
+                                                 basis={"cue": cue[1], "start": cue[2], "end": cue[3]}))
+    else:
+        ids.add_claim(entity, "kind", ids.claim(label, "inferred", evidence=[evidence], rule="model_classification",
+                                                inferred_from=[evidence["unit_id"]]))
+    metric = cues.metric(text)
+    if metric:
+        found = verify.unit_evidence(index, unit, text[metric[1]:metric[2]])
+        ids.add_claim(entity, "metric", ids.stated(metric[0], found, "rule"))
+    doc.entities[entity["id"]] = entity
+    doc.requirements.append(entity["id"])
+    return entity
+
+
+def fields(gateway, doc, index, sections):
+    last_requirement = {"id": None}
+
+    def handle(section, data):
+        entities = {ref: doc.entities[eid] for ref, eid in doc.refs.items()}
+        for item in data["items"]:
+            unit = section.unit_map.get(item["unit"])
+            if unit is None:
+                doc.reject(item, "cited unit does not exist in the section")
+                continue
+            if INJECTION.search(unit["text"]):
+                doc.reject(item, "unit contains instruction-like text", unit)
+                continue
+            kind = item["item"]
+            if kind == "field":
+                entity = entities.get(item["entity"] or "")
+                if entity is None:
+                    doc.reject(item, "unknown entity reference", unit)
+                elif item["field"] not in FIELDS.get(entity["type"], ()):
+                    doc.reject(item, f"field '{item['field']}' is not defined for {entity['type']}", unit)
+                else:
+                    add_field(doc, index, entity, item["field"], unit, item["quote"], item["value"],
+                              subject_for(doc, index, unit, entity))
+            elif kind == "requirement":
+                added = add_requirement(doc, index, item, unit, item.get("label"))
+                if added is not None:
+                    last_requirement["id"] = added["id"]
+                    subject = next((e for e in doc.entities.values() if e["type"] in ("component", "ai_component", "integration")
+                                    and names_in(unit, e)), None)
+                    link = "named"
+                    if subject is None:
+                        block_units = [u for u in doc.ledger["units"] if u["block_id"] == unit["block_id"]]
+                        place = block_units.index(unit)
+                        if place and re.match(r"\W*(?:it|this|they)\b", unit["text"], re.I):
+                            named = [e for e in doc.entities.values() if e["type"] in ("component", "ai_component")
+                                     and names_in(block_units[place - 1], e)]
+                            if len(named) == 1:
+                                subject, link = named[0], "adjacent"
+                    if subject is not None and "applies_to" not in added["claims"]:
+                        ev = verify.unit_evidence(index, unit)
+                        if link == "named":
+                            ids.add_claim(added, "applies_to", ids.stated(subject["name"], ev, "rule", subject_link="named"))
+                        else:
+                            ids.add_claim(added, "applies_to", ids.claim(subject["name"], "inferred", evidence=[ev], extractor="rule",
+                                                                         rule="pronoun_refers_to_previous_unit",
+                                                                         inferred_from=[ev["unit_id"]], subject_link="adjacent"))
+            elif kind == "business_rule":
+                parts = cues.business_rule(unit["text"])
+                if parts is None:
+                    doc.reject(item, "sentence is not an if/when rule", unit)
+                    continue
+                ev = verify.unit_evidence(index, unit)
+                name = " ".join(unit["text"].split())
+                entity = ids.new_entity(doc.application, "business_rule", name, display_name=name[:60])
+                if entity["id"] not in doc.entities:
+                    entity["sources"] = [doc.aid]
+                    ids.add_claim(entity, "text", ids.stated(unit["text"].strip(), ev, "parser"))
+                    ids.add_claim(entity, "condition", ids.stated(parts[0], verify.unit_evidence(index, unit, parts[0]), "rule"))
+                    ids.add_claim(entity, "outcome", ids.stated(parts[1], verify.unit_evidence(index, unit, parts[1]), "rule"))
+                    doc.entities[entity["id"]] = entity
+            elif kind == "acceptance_criterion":
+                authored = lead_id(unit)
+                ev = verify.unit_evidence(index, unit)
+                name = authored or " ".join(unit["text"].split())
+                entity = ids.new_entity(doc.application, "acceptance_criterion", name, authored_id=authored)
+                if entity["id"] not in doc.entities:
+                    entity["sources"] = [doc.aid]
+                    ids.add_claim(entity, "text", ids.stated(unit["text"].strip(), ev, "parser"))
+                    if last_requirement["id"]:
+                        parent = doc.entities[last_requirement["id"]]
+                        ids.add_claim(entity, "verifies", ids.claim(parent["authored_id"] or parent["name"], "inferred",
+                                                                    evidence=[ev], extractor="rule",
+                                                                    rule="nearest_preceding_requirement",
+                                                                    inferred_from=[parent["claims"]["text"][0]["evidence"][0]["unit_id"]]))
+                    else:
+                        ids.add_claim(entity, "verifies", ids.missing(f"no requirement precedes {unit['id']}"))
+                    doc.entities[entity["id"]] = entity
+            elif kind == "open_decision":
+                ev = verify.unit_evidence(index, unit)
+                name = " ".join(unit["text"].split())
+                entity = ids.new_entity(doc.application, "open_decision", name, display_name=name[:60])
+                if entity["id"] not in doc.entities:
+                    entity["sources"] = [doc.aid]
+                    ids.add_claim(entity, "text", ids.stated(unit["text"].strip(), ev, "parser"))
+                    owner = item.get("value")
+                    if owner and verify.value_in_quote(owner, unit["text"]):
+                        ids.add_claim(entity, "owner", ids.stated(owner, verify.unit_evidence(index, unit, owner), "model"))
+                    else:
+                        ids.add_claim(entity, "owner", ids.missing(f"no owner named in {unit['id']}"))
+                    doc.entities[entity["id"]] = entity
+            elif kind == "ai_absence":
+                if not re.search(r"\b(?:not|no|never|without|none)\b", unit["text"], re.I):
+                    doc.reject(item, "no negation in the cited unit", unit)
+                    continue
+                ev = verify.unit_evidence(index, unit)
+                name = " ".join(unit["text"].split())
+                entity = ids.new_entity(doc.application, "ai_absence", name, display_name=name[:60])
+                if entity["id"] not in doc.entities:
+                    entity["sources"] = [doc.aid]
+                    ids.add_claim(entity, "text", ids.stated(unit["text"].strip(), ev, "parser"))
+                    doc.entities[entity["id"]] = entity
+            elif kind == "workflow_step":
+                entity = entities.get(item["entity"] or "")
+                if entity is None or entity["type"] != "workflow":
+                    doc.reject(item, "unknown workflow reference", unit)
+                    continue
+                label = item.get("label") or "step"
+                number = lead_step(unit["text"])
+                ids.add_claim(entity, "step" if label != "exception" else "exception",
+                              ids.stated(" ".join(unit["text"].split()), verify.unit_evidence(index, unit), "parser",
+                                         note=f"order {number}" if number else None))
+    run_sections(gateway, sections, lambda s: facts_request(s, doc.entity_list()), handle, doc)
+    finish_ai_components(doc, index)
+    classify_ai(doc, index)
+    return doc
+
+
+def lead_step(text):
+    match = re.match(r"\s*(\d+)[.)]", text)
+    return int(match[1]) if match else None
+
+
+def classify_ai(doc, index):
+    for entity in doc.entities.values():
+        if entity["type"] != "ai_component" or "kind" in entity["claims"]:
+            continue
+        unit = index.units[entity["_name_unit"]]
+        cue = cues.ai_kind(unit["text"])
+        if cue:
+            ids.add_claim(entity, "kind", ids.stated(cue[0], verify.unit_evidence(index, unit, cue[1]), "rule",
+                                                     basis={"cue": cue[1], "start": cue[2], "end": cue[3]}))
+        else:
+            ids.add_claim(entity, "kind", ids.missing(f"no AI-kind word found in {unit['id']}"))
+
+
+def finish_ai_components(doc, index):
+    """Every AI field that is not stated becomes an explicit `missing` claim saying what was searched."""
+    searched = len([u for u in doc.ledger["units"] if u["origin"] in ("body", "table_cell", "text_box")])
+    for entity in doc.entities.values():
+        if entity["type"] != "ai_component":
+            continue
+        for field in AI_FIELDS:
+            if not entity["claims"].get(field):
+                entity["claims"][field] = [ids.missing(
+                    f"searched {searched} body units of {doc.ledger['artifact']['filename']} for '{field}'; none stated")]

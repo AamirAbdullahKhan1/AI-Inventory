@@ -1,0 +1,291 @@
+"""Model providers: off, fake, replay and live (live lives in live.py and is imported only on demand).
+
+Replaying can never reach the network: FakeProvider and ReplayProvider contain no network code and never import
+live.py. A cache or script miss raises ModelMiss. It is never retried against a live provider.
+"""
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+from threading import Lock
+from time import monotonic
+
+import jsonschema
+
+MODES = ("live", "replay", "fake", "off")
+CHARS_PER_TOKEN = 4
+
+
+class ModelError(Exception):
+    """A model call failed in a way the pipeline must report."""
+
+
+class ModelMiss(ModelError):
+    """Replay or fake mode had no stored answer. This is an error, never a reason to call a live model."""
+
+
+class ModelOff(ModelError):
+    pass
+
+
+class BudgetExceeded(ModelError):
+    pass
+
+
+class Truncated(ModelError):
+    """The reply hit the output limit; the caller should split the section and retry."""
+
+
+@dataclass
+class Request:
+    pass_name: str
+    artifact_id: str
+    index: int
+    system: str
+    user: str
+    schema: dict
+    schema_name: str
+    fake_context: dict = field(default_factory=dict)   # unit and entity tables, used only to resolve fake templates
+
+    @property
+    def estimated_tokens(self):
+        return (len(self.system) + len(self.user)) // CHARS_PER_TOKEN + 1
+
+
+@dataclass
+class Result:
+    data: dict
+    usage: dict
+    source: str          # live | cache | fake
+
+
+def cache_key(deployment, request):
+    packed = json.dumps([deployment, request.system, request.user, request.schema], sort_keys=True, ensure_ascii=False)
+    return sha256(packed.encode("utf-8")).hexdigest()
+
+
+class Cache:
+    """Responses under data/cache/, keyed by SHA-256(deployment, system prompt, user prompt, schema)."""
+    def __init__(self, directory, store_prompts=False):
+        self.directory = Path(directory)
+        self.store_prompts = store_prompts
+        self.lock = Lock()
+
+    def path(self, key):
+        return self.directory / f"{key}.json"
+
+    def get(self, key):
+        path = self.path(key)
+        if not path.is_file():
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def put(self, key, request, text, usage, deployment):
+        entry = {"key": key, "deployment": deployment, "pass": request.pass_name, "artifact_id": request.artifact_id,
+                 "index": request.index, "response": text, "usage": usage}
+        if self.store_prompts:
+            entry.update(system=request.system, user=request.user)
+        with self.lock:
+            self.directory.mkdir(parents=True, exist_ok=True)
+            scratch = self.path(key).with_suffix(".tmp")
+            scratch.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
+            scratch.replace(self.path(key))
+            (self.directory / "_deployment.txt").write_text(deployment, encoding="utf-8")
+
+    def delete_for(self, artifact_ids):
+        removed = 0
+        for path in self.directory.glob("*.json"):
+            try:
+                entry = json.loads(path.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            if entry.get("artifact_id") in artifact_ids:
+                path.unlink()
+                removed += 1
+        return removed
+
+
+class Budget:
+    """Per-run caps on model calls and estimated input tokens. A cap stops the run as partial."""
+    def __init__(self, max_calls=200, max_input_tokens=2_000_000):
+        self.max_calls, self.max_input_tokens = max_calls, max_input_tokens
+        self.calls = self.input_tokens = 0
+        self.lock = Lock()
+
+    def charge(self, request):
+        with self.lock:
+            if self.calls + 1 > self.max_calls:
+                raise BudgetExceeded(f"the run reached its limit of {self.max_calls} model calls")
+            if self.input_tokens + request.estimated_tokens > self.max_input_tokens:
+                raise BudgetExceeded(f"the run reached its limit of {self.max_input_tokens} input tokens")
+            self.calls += 1
+            self.input_tokens += request.estimated_tokens
+
+
+class Usage:
+    def __init__(self):
+        self.lock = Lock()
+        self.values = {"calls": 0, "live_calls": 0, "cached_calls": 0, "fake_calls": 0, "prompt_tokens": 0,
+                       "completion_tokens": 0, "cached_tokens": 0}
+
+    def add(self, result):
+        with self.lock:
+            self.values["calls"] += 1
+            kind = {"live": "live_calls", "cache": "cached_calls", "fake": "fake_calls"}[result.source]
+            self.values[kind] += 1
+            if result.source != "cache":
+                self.values["prompt_tokens"] += result.usage.get("prompt_tokens", 0)
+                self.values["completion_tokens"] += result.usage.get("completion_tokens", 0)
+                self.values["cached_tokens"] += result.usage.get("cached_tokens", 0)
+
+    def snapshot(self):
+        with self.lock:
+            return dict(self.values)
+
+
+def check_schema(data, schema):
+    try:
+        jsonschema.validate(data, schema)
+    except jsonschema.ValidationError as error:
+        raise ModelError(f"reply does not match the required schema: {error.message[:160]}") from error
+
+
+class OffProvider:
+    mode = "off"
+
+    def complete(self, request):
+        raise ModelOff("model mode is off")
+
+
+class FakeProvider:
+    """Scripted replies from fixtures/fake_replies.json, keyed by (artifact_id, pass, section_index)."""
+    mode = "fake"
+
+    def __init__(self, path):
+        self.script = json.loads(Path(path).read_text(encoding="utf-8"))
+
+    def complete(self, request):
+        try:
+            reply = self.script[request.artifact_id][request.pass_name][str(request.index)]
+        except KeyError as error:
+            raise ModelMiss(f"no scripted reply for ({request.artifact_id}, {request.pass_name}, {request.index})") from error
+        data = resolve_templates(reply, request.fake_context)
+        check_schema(data, request.schema)
+        return Result(data, {"prompt_tokens": request.estimated_tokens, "completion_tokens": 0, "cached_tokens": 0}, "fake")
+
+
+def resolve_templates(value, context):
+    """Fill {{u:text}} with the unit number whose text contains it and {{e:type:Name}} with an entity reference.
+
+    This lets scripted replies survive prompt and ordering changes. An unresolved or ambiguous template is a
+    ModelMiss, so the script can never silently point at the wrong unit.
+    """
+    if isinstance(value, dict):
+        return {key: resolve_templates(item, context) for key, item in value.items()}
+    if isinstance(value, list):
+        return [resolve_templates(item, context) for item in value]
+    if not isinstance(value, str) or "{{" not in value:
+        return value
+
+    def fill(match):
+        kind, _, rest = match[1].partition(":")
+        if kind == "u":
+            found = [number for number, text in context.get("units", {}).items() if rest in " ".join(text.split())]
+            if len(found) != 1:
+                raise ModelMiss(f"template {{{{u:{rest[:40]}...}}}} matched {len(found)} units")
+            return found[0]
+        if kind == "ue":
+            text, _, nth = rest.partition("#")
+            found = [number for number, unit in context.get("units", {}).items() if " ".join(unit.split()) == text]
+            position = int(nth) - 1 if nth else 0
+            if (not nth and len(found) != 1) or position >= len(found):
+                raise ModelMiss(f"template {{{{ue:{rest[:40]}}}}} matched {len(found)} units")
+            return found[position]
+        if kind == "e":
+            entity_type, _, name = rest.partition(":")
+            found = [ref for ref, label in context.get("entities", {}).items() if label == f"{entity_type}:{name}"]
+            if len(found) != 1:
+                raise ModelMiss(f"template {{{{e:{rest}}}}} matched {len(found)} entities")
+            return found[0]
+        if kind == "r":
+            found = [ref for ref, text in context.get("requirements", {}).items() if rest in " ".join(text.split())]
+            if len(found) != 1:
+                raise ModelMiss(f"template {{{{r:{rest}}}}} matched {len(found)} requirements")
+            return found[0]
+        raise ModelMiss(f"unknown template kind '{kind}'")
+    return re.sub(r"\{\{(.+?)\}\}", fill, value)
+
+
+class ReplayProvider:
+    """Answers only from the cache. A miss is an error and is never sent anywhere."""
+    mode = "replay"
+
+    def __init__(self, cache, deployment):
+        self.cache, self.deployment = cache, deployment
+
+    def complete(self, request):
+        entry = self.cache.get(cache_key(self.deployment, request))
+        if entry is None:
+            raise ModelMiss(f"replay mode has no cached answer for ({request.artifact_id}, {request.pass_name}, "
+                            f"{request.index}); nothing was sent")
+        data = json.loads(entry["response"])
+        check_schema(data, request.schema)
+        return Result(data, entry.get("usage", {}), "cache")
+
+
+def make_provider(mode, *, data_dir, root, fixtures=None, consent=False, store_prompts=False, env_file=None):
+    """The single place a provider is chosen. Only the 'live' branch imports network code."""
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {MODES}")
+    cache = Cache(Path(data_dir) / "cache", store_prompts=store_prompts)
+    if mode == "off":
+        return OffProvider()
+    if mode == "fake":
+        return FakeProvider(Path(fixtures or Path(root) / "fixtures") / "fake_replies.json")
+    if mode == "replay":
+        from .config import deployment_name
+        return ReplayProvider(cache, deployment_name(root, data_dir))
+    if not consent:
+        raise ModelError("Live mode needs explicit consent: pass --live-consent (CLI) or tick the consent box (UI).")
+    from .config import load_config
+    from .live import LiveProvider   # the only import of network code
+    config = load_config(root, env_file)
+    if not config.complete:
+        raise ModelError("Live mode needs AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_DEPLOYMENT and AZURE_OPENAI_API_KEY "
+                         "in the environment or a git-ignored azure.env.")
+    return LiveProvider(config, cache)
+
+
+class Gateway:
+    """Runs requests with a concurrency limit, a budget and a deadline. Failures are returned, not hidden."""
+    def __init__(self, provider, budget=None, concurrency=4, deadline_seconds=1800):
+        self.provider, self.budget, self.usage = provider, budget or Budget(), Usage()
+        self.concurrency = concurrency
+        self.deadline = monotonic() + deadline_seconds
+        self.stop_reason = None
+        if hasattr(provider, "before_send"):
+            provider.before_send = self.budget.charge   # charged only when a request really leaves, never on cache hits
+
+    def one(self, request):
+        if monotonic() > self.deadline:
+            raise BudgetExceeded("the run deadline passed")
+        result = self.provider.complete(request)
+        self.usage.add(result)
+        return result
+
+    def run_many(self, requests):
+        """Returns a list of (request, Result | exception) in request order."""
+        out = [None] * len(requests)
+
+        def work(position):
+            try:
+                out[position] = (requests[position], self.one(requests[position]))
+            except ModelError as error:
+                if isinstance(error, BudgetExceeded):
+                    self.stop_reason = str(error)
+                out[position] = (requests[position], error)
+        with ThreadPoolExecutor(self.concurrency, thread_name_prefix="model") as pool:
+            list(pool.map(work, range(len(requests))))
+        return out

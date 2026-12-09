@@ -1,0 +1,136 @@
+"""Classifications are set by code from a cue span in the text, never by the model alone.
+
+Each function returns (value, cue_text, start, end) with offsets relative to the text searched, or None.
+"""
+import re
+
+
+def first(patterns, text):
+    """patterns: ordered (value, regex). The earliest-listed pattern that matches wins; ties go to the earliest span."""
+    for value, pattern in patterns:
+        match = re.search(pattern, text, re.I)
+        if match:
+            return value, match[0], match.start(), match.end()
+    return None
+
+
+NEGATED_MODAL = re.compile(r"\b(?:must|shall|should|may|can|will)\s+(?:not|never)\b|\bcannot\b|\bcan't\b|\bmust\s+NOT\b", re.I)
+MODAL = (("must", r"\b(?:must|shall|is required to|are required to|required to|needs? to)\b"),
+         ("should", r"\b(?:should|ought to|is recommended|are recommended)\b"),
+         ("may", r"\b(?:may|can|might|optionally|is optional)\b"),
+         ("undecided", r"\b(?:tbd|to be decided|to be determined|undecided|not yet decided)\b"))
+PROHIBITION = re.compile(r"\b(?:is|are)\s+(?:strictly\s+)?(?:prohibited|forbidden|not permitted|not allowed)\b|\bnever\b", re.I)
+
+
+def modality(text):
+    """('must'|'should'|'may'|'undecided', cue...). A negated modal keeps the modal's strength: 'must not' is must."""
+    if re.match(r"\s*as an? ", text, re.I):
+        return None        # a user story: 'I can' describes wants, not a requirement strength
+    negated = NEGATED_MODAL.search(text)
+    if negated:
+        word = re.match(r"[A-Za-z']+", negated[0])[0].lower()
+        return {"should": "should", "may": "may", "can": "may"}.get(word, "must"), negated[0], negated.start(), negated.end()
+    return first(MODAL, text)
+
+
+def polarity(text):
+    """('negative'|'affirmative', cue...). Affirmative needs a modal or verb cue; with none, polarity is not classified."""
+    negated = NEGATED_MODAL.search(text)
+    if negated:
+        return "negative", negated[0], negated.start(), negated.end()
+    prohibited = PROHIBITION.search(text)
+    if prohibited:
+        return "negative", prohibited[0], prohibited.start(), prohibited.end()
+    cue = first(MODAL[:3], text)
+    if cue:
+        return "affirmative", cue[1], cue[2], cue[3]
+    return None
+
+
+KIND = (("security", r"\b(?:encrypt\w*|TLS|SSL|authenticat\w*|authoriz\w*|password\w*|access control|audit log\w*|credential\w*|secure\w*)\b"),
+        ("compliance", r"\b(?:GDPR|PCI(?:-DSS)?|ISO ?27001|SOC ?2|HIPAA|regulat\w+|complian\w+)\b"),
+        ("data", r"\b(?:retain\w*|retention|personal data|PII|delete\w* after|backup\w*|data residency)\b"),
+        ("non_functional", r"\b(?:p9\d|latency|response time|throughput|availab\w+|uptime|per second|"
+                           r"\d+(?:\.\d+)?\s?(?:ms|milliseconds|seconds|%))"))
+
+
+def requirement_kind(text):
+    return first(KIND, text)
+
+
+AUTONOMY = (("advisory", r"\b(?:advice only|advise only|advisory|(?:recommends?|suggests?) only|gives? \w+ advice only)\b"),
+            ("autonomous", r"\b(?:autonomous(?:ly)?|acts? on its own|independently|without (?:human )?(?:approval|review|oversight))\b"),
+            ("human_in_the_loop", r"\b(?:human[- ]in[- ]the[- ]loop|human (?:approval|review)|(?:must|needs? to|has to) be approved|"
+                                  r"(?:requires?|needs?) (?:human )?approval|approved by an? \w+)\b"))
+
+
+def autonomy(text):
+    return first(AUTONOMY, text)
+
+
+AI_KIND = (("rag", r"\bRAG\b|retrieval[- ]augmented"),
+           ("vector_db", r"\bvector (?:database|db|store|index)\b"),
+           ("embedding_model", r"\bembedding model\b"),
+           ("mcp_server", r"\bMCP server\b"),
+           ("guardrail", r"\bguardrails?\b|\bcontent filter\b"),
+           ("evaluator", r"\bevaluator\b|\bLLM[- ]as[- ]a[- ]judge\b"),
+           ("llm", r"\bLLM\b|\blanguage model\b|\bchat ?bot\b|\bGPT[- ]?\w*\b"),
+           ("agent", r"(?<!Support )(?<!support )(?<!human )\bagent(?:ic)?\b"),
+           ("prompt", r"\bsystem prompt\b|\bprompt template\b"),
+           ("tool", r"\btool\b"))
+
+
+def ai_kind(text):
+    return first(AI_KIND, text)
+
+
+PLACEHOLDER = re.compile(r"^\s*(?:tbd|tbc|to be (?:decided|determined|confirmed)|unknown|n/?a|not (?:yet )?(?:decided|defined|specified)|"
+                         r"<[^>]*>|\[[^\]]*(?:tbd|to be)[^\]]*\]|\?+)\s*\.?\s*$", re.I)
+
+
+def is_placeholder(value):
+    return bool(PLACEHOLDER.match(str(value)))
+
+
+METRIC_NAME = re.compile(r"\b(p9\d(?:\.\d)?\s+(?:response time|latency)|response time|latency|availab\w+|uptime|throughput|error rate)\b", re.I)
+METRIC_VALUE = re.compile(
+    r"(?P<op>under|below|less than|within|no more than|at most|at least|above|over|more than|greater than|<=|>=|<|>|≥|≤)?\s*"
+    r"(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>ms|milliseconds?|seconds?|s|%|rps|requests per second)(?!\w)", re.I)
+OPERATORS = {"under": "<", "below": "<", "less than": "<", "within": "<=", "no more than": "<=", "at most": "<=", "<=": "<=",
+             "≤": "<=", "<": "<", "at least": ">=", ">=": ">=", "≥": ">=", "above": ">", "over": ">", "more than": ">",
+             "greater than": ">", ">": ">"}
+
+
+def metric(text):
+    """A measurable target stated in the text, e.g. p95 response time under 2 s. Returns (dict, start, end) or None."""
+    name = METRIC_NAME.search(text)
+    if not name:
+        return None
+    value = METRIC_VALUE.search(text, name.end())
+    if value is None:
+        return None
+    label = " ".join(name[0].lower().split())
+    label = "availability" if label.startswith("availab") else label
+    unit = "s" if value["unit"].lower().startswith("second") else value["unit"].lower()
+    return ({"name": label, "operator": OPERATORS.get((value["op"] or "").lower(), "="), "value": value["value"], "unit": unit},
+            name.start(), value.end())
+
+
+APPROVAL = re.compile(r"\b(?:must|shall|needs? to|has to) be approved\b|\bapproval (?:is )?required\b|\bhuman approval\b", re.I)
+
+
+def duration_days(text):
+    """'30 days' / '3 months' / '1 year' / '24 hours' -> days as a float, or None."""
+    match = re.search(r"(\d+(?:\.\d+)?)\s*(hours?|days?|weeks?|months?|years?)", text, re.I)
+    if not match:
+        return None
+    unit = match[2].lower().rstrip("s")
+    return float(match[1]) * {"hour": 1 / 24, "day": 1, "week": 7, "month": 30, "year": 365}[unit]
+
+
+RULE = re.compile(r"^\W*(?:if|when|whenever|where|unless)\b(?P<cond>.+?),\s*(?:then\s+)?(?P<out>.+?)\W*$", re.I | re.S)
+
+
+def business_rule(text):
+    match = RULE.match(text.strip())
+    return (match["cond"].strip(), match["out"].strip()) if match else None
