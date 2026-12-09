@@ -6,7 +6,7 @@ from ..core.vocab import AI_FIELDS, FIELDS
 from ..ledger.identifiers import PATTERN as ID_PATTERN
 from ..model import ModelMiss, Truncated
 from . import cues, verify
-from .prompts import facts_request, inventory_request
+from .prompts import expand_facts, expand_inventory, facts_request, inventory_request
 from .sections import split
 
 INJECTION = re.compile(r"\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+)?(?:previous|prior|the above|earlier)?\s*instructions?\b|"
@@ -26,6 +26,8 @@ class Doc:
         self.requirements = []        # entity ids in document order
         self.rule_fields = {}         # (table block id, row) -> fields the table reader set from that row
         self.rule_tables = set()      # table blocks read completely by rules
+        self.skip_inventory = set()   # unit ids the inventory pass need not see (table cells read by rules)
+        self.skip_facts = set()       # unit ids the facts pass need not see
 
     def reject(self, proposal, reason, unit=None):
         self.rejected.append({"artifact_id": self.aid, "proposal": proposal, "reason": reason,
@@ -35,7 +37,7 @@ class Doc:
         return [(ref, self.entities[eid]) for ref, eid in self.refs.items()]
 
 
-def run_sections(gateway, sections, build, handle, doc):
+def run_sections(gateway, sections, build, handle, doc, expand=lambda data: data):
     """Send one request per section. A cut-off reply splits the section; other failures mark it unread."""
     pending = list(sections)
     while pending:
@@ -53,7 +55,7 @@ def run_sections(gateway, sections, build, handle, doc):
                 doc.failed_sections.append({"section": section.index, "reason": str(outcome),
                                             "units": [u["id"] for u in section.units]})
                 continue
-            handle(section, outcome.data)
+            handle(section, expand(outcome.data))
         pending = retry
 
 
@@ -108,7 +110,7 @@ def inventory(gateway, doc, index, sections):
                 elif not found.get("authored_id"):
                     found["authored_id"] = item["authored_id"]
                     ids.add_claim(found, "authored_id", ids.stated(item["authored_id"], proof, "model"))
-    run_sections(gateway, sections, inventory_request, handle, doc)
+    run_sections(gateway, sections, inventory_request, handle, doc, expand_inventory)
     assign_refs(doc)
     return doc
 
@@ -260,6 +262,10 @@ def fields(gateway, doc, index, sections):
             if INJECTION.search(unit["text"]):
                 doc.reject(item, "unit contains instruction-like text", unit)
                 continue
+            if item.get("quote") == "*":
+                item["quote"] = unit["text"].strip()
+            if item.get("value") == "=":
+                item["value"] = item["quote"]
             kind = item["item"]
             if kind == "field":
                 entity = entities.get(item["entity"] or "")
@@ -366,7 +372,7 @@ def fields(gateway, doc, index, sections):
                 ids.add_claim(entity, "step" if label != "exception" else "exception",
                               ids.stated(" ".join(unit["text"].split()), verify.unit_evidence(index, unit), "parser",
                                          note=f"order {number}" if number else None))
-    run_sections(gateway, sections, lambda s: facts_request(s, doc.entity_list()), handle, doc)
+    run_sections(gateway, sections, lambda s: facts_request(s, doc.entity_list()), handle, doc, expand_facts)
     finish_ai_components(doc, index)
     classify_ai(doc, index)
     return doc

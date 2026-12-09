@@ -205,6 +205,10 @@ class FakeProvider:
                              "cached_tokens": 0}, "fake")
 
 
+class NotShown(ModelMiss):
+    """A scripted reply names a unit the request did not include. The entry is dropped; an ambiguous match stays an error."""
+
+
 def resolve_templates(value, context):
     """Fill {{u:text}} with the unit number whose text contains it and {{e:type:Name}} with an entity reference.
 
@@ -214,7 +218,13 @@ def resolve_templates(value, context):
     if isinstance(value, dict):
         return {key: resolve_templates(item, context) for key, item in value.items()}
     if isinstance(value, list):
-        return [resolve_templates(item, context) for item in value]
+        out = []
+        for item in value:
+            try:
+                out.append(resolve_templates(item, context))
+            except NotShown:
+                continue              # the scripted entry cites a unit this request did not show (read by rules instead)
+        return out
     if not isinstance(value, str) or "{{" not in value:
         return value
 
@@ -222,6 +232,8 @@ def resolve_templates(value, context):
         kind, _, rest = match[1].partition(":")
         if kind == "u":
             found = [number for number, text in context.get("units", {}).items() if rest in " ".join(text.split())]
+            if not found:
+                raise NotShown(f"template {{{{u:{rest[:40]}...}}}} cites a unit not shown")
             if len(found) != 1:
                 raise ModelMiss(f"template {{{{u:{rest[:40]}...}}}} matched {len(found)} units")
             return found[0]
@@ -229,6 +241,8 @@ def resolve_templates(value, context):
             text, _, nth = rest.partition("#")
             found = [number for number, unit in context.get("units", {}).items() if " ".join(unit.split()) == text]
             position = int(nth) - 1 if nth else 0
+            if not found:
+                raise NotShown(f"template {{{{ue:{rest[:40]}}}}} cites a unit not shown")
             if (not nth and len(found) != 1) or position >= len(found):
                 raise ModelMiss(f"template {{{{ue:{rest[:40]}}}}} matched {len(found)} units")
             return found[position]

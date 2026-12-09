@@ -6,7 +6,7 @@ from ..core.vocab import DIAGRAM_RELATION, RELATIONS
 from ..model import ModelMiss
 from . import verify
 from .passes import INJECTION, names_in
-from .prompts import relationships_request
+from .prompts import expand_relationships, relationships_request
 
 NEGATION = re.compile(r"\b(?:not|never|no|cannot|can't|must not|shall not|does not|do not|without|prohibited|forbidden)\b", re.I)
 LEXICON = {
@@ -93,7 +93,7 @@ def relationships(gateway, doc, index, entities, batch=40):
                                         "units": [u["id"] for u in refs.values()]})
             not_reviewed += len(refs)
             continue
-        for item in outcome.data["relationships"]:
+        for item in expand_relationships(outcome.data)["relationships"]:
             unit = refs.get(item["unit"])
             source, target = by_ref.get(item["from_id"]), by_ref.get(item["to_id"])
             named = dict(item, from_name=source["name"] if source else None, to_name=target["name"] if target else None)

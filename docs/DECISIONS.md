@@ -49,6 +49,13 @@ years). Approval statements compare amounts and scope ("every X" against "only X
 subject is compared with an AI component's approval statements about the same approved object. Direction conflicts only between
 explicit one-way labels. Not done: a note under a table qualifying a cell (no general rule found that the tuning cases exercise).
 Replay: Case 2 conflicts 3/4 -> 4/4, recall 0.977, precision 0.83; Case 1 unchanged.
+Slice 4 done (not yet measured live): compact reply shapes (short keys, `"q":"*"` for a whole-unit quote, `"v":"="` for a value equal
+to its quote, no nullable fields except where a value may be absent), a minified-JSON instruction and shorter, stable instructions;
+the table reader now runs before the model and the cells it read are not sent again (requirement tables keep only the sentence for the
+facts pass; inventory tables keep names and unmapped columns). Estimate from re-encoding the cached live replies: output characters
+down to about 30% (Case 1 231,165 -> 71,106; Case 2 62,608 -> 18,358); document text sent down to 81% (Case 1) and 72% (Case 2).
+The prompts changed, so the Case 1 and 2 caches no longer answer: replay of those cases needs a new live round. The fake provider
+drops a scripted entry whose unit the request did not show (an ambiguous match is still an error); fixtures converted to the compact shape.
 
 **Next:** M6 (taxonomy, admission rules, one entity one type, the ten-section `report` view). Case 2 runs live only when the user says so.
 

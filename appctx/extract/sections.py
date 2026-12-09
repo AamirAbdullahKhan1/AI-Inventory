@@ -57,7 +57,7 @@ def label_of(unit):
     return ""
 
 
-def build_sections(ledger, budget_tokens=TOKEN_BUDGET):
+def build_sections(ledger, budget_tokens=TOKEN_BUDGET, skip=frozenset()):
     """Sections carry the document title and heading path as context. A unit is never split."""
     artifact = ledger["artifact"]
     blocks = {b["id"]: b for b in ledger["blocks"]}
@@ -73,7 +73,7 @@ def build_sections(ledger, budget_tokens=TOKEN_BUDGET):
         entries, size, last_path = [], 0, None
 
     for unit in ledger["units"]:
-        if unit["origin"] not in SENDABLE:
+        if unit["origin"] not in SENDABLE or unit["id"] in skip:
             continue
         cost = len(unit["text"]) + 24
         if entries and size + cost > limit:

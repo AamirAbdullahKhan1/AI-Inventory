@@ -108,14 +108,16 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         if not modeled:
             file_status[doc.aid] = "parsed"
             continue
-        parts = sectioning.build_sections(ledger)
-        log(f"{ledger['artifact']['filename']}: {len(parts)} section(s)")
-        passes.inventory(gateway, doc, index, parts)
-        read = tables.read(doc, index)
-        passes.assign_refs(doc)
+        read = tables.read(doc, index)                     # rules first: the model is not asked for what the tables state
         if read:
             log(f"{ledger['artifact']['filename']}: {read} table(s) read by rules")
-        passes.fields(gateway, doc, index, parts)
+        parts = sectioning.build_sections(ledger, skip=doc.skip_inventory)
+        log(f"{ledger['artifact']['filename']}: {len(parts)} section(s)")
+        if parts:
+            passes.inventory(gateway, doc, index, parts)
+        passes.assign_refs(doc)
+        facts = sectioning.build_sections(ledger, skip=doc.skip_facts)
+        passes.fields(gateway, doc, index, facts)
         log(f"{ledger['artifact']['filename']}: {len(doc.entities)} entities, {len(doc.rejected)} rejected")
     log("stage: checking evidence and merging")
     entities, suggestions = merge(app["name"], docs)

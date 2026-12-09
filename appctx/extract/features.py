@@ -1,7 +1,7 @@
 """Features: heading/table-named features are stated; groupings are inferred (deterministic first, then one model call)."""
 from ..core import ids
 from ..model import ModelMiss
-from .prompts import grouping_request
+from .prompts import expand_grouping, grouping_request
 
 
 def label(entity):
@@ -48,7 +48,7 @@ def group_features(gateway, application, entities, index):
     if isinstance(outcome, Exception):
         return
     used = set()
-    for group in outcome.data["groups"]:
+    for group in expand_grouping(outcome.data)["groups"]:
         members = [refs[m] for m in group["members"] if m in refs and m not in used]
         if len(members) < 2 or not group["name"].strip():
             continue

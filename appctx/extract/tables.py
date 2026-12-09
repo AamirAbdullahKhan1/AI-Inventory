@@ -123,7 +123,16 @@ class Reader:
             if row == grid.header or not grid.units(row, text_col) or not ID_PATTERN.fullmatch(grid.text(row, id_col).strip()):
                 continue
             self.requirement_row(grid, row, id_col, text_col, fields, headers)
+        self.skip(grid, keep=lambda row, column: column == text_col and row != grid.header)
         return True
+
+    def skip(self, grid, keep):
+        """Cells read by rules are not sent to the model again: none to the inventory pass, only `keep` cells to the facts pass."""
+        for (row, column), units in grid.cells.items():
+            for unit in units:
+                self.doc.skip_inventory.add(unit["id"])
+                if not keep(row, column):
+                    self.doc.skip_facts.add(unit["id"])
 
     def requirement_row(self, grid, row, id_col, text_col, fields, headers):
         doc, index = self.doc, self.index
@@ -247,6 +256,8 @@ class Reader:
                 continue
             self.inventory_record(entity_type, grid, row, name_col, id_col, columns, headers,
                                   cell=lambda r, col: (grid.units(r, col), grid.text(r, col)))
+        read = {k for k, f in columns.items() if f and (f in FIELDS.get(entity_type, ()) or f == "kind")} | ({id_col} - {None})
+        self.skip(grid, keep=lambda row, column: column not in read)          # names and unmapped columns still give context
         return True
 
     def transposed_table(self, grid, heading):
@@ -273,6 +284,8 @@ class Reader:
                 continue
             # read column-wise: swap row and column for the record helper
             self.inventory_record(entity_type, grid, column, name_row, id_row, fields, labels, transposed=True)
+        read = {r for r, f in fields.items() if f and (f in FIELDS.get(entity_type, ()) or f == "kind")} | ({id_row} - {None})
+        self.skip(grid, keep=lambda row, column: row not in read)
         return True
 
     def inventory_record(self, entity_type, grid, key, name_at, id_at, columns, headers, cell=None, transposed=False):
