@@ -31,6 +31,12 @@ characters, per document); tokens are those each answer cost when produced, so a
 Baselines (from the existing live answers): Case 1 recall 0.957, precision 0.68, 18 calls, 29,859 in / 24,630 out (ratio 0.83),
 916 s; Case 2 recall 0.947, precision 0.70, 17 calls, 25,235 in / 20,252 out (ratio 0.80), 926 s. Cases 3 and 4 baselines: pending
 the user's approval of live runs.
+Slice 1 done: deterministic table reader (`appctx/extract/tables.py`, header synonyms in `config/tables.json`). Requirement tables
+take modality from a priority cell (MoSCoW or a legend-defined code; the cell beats the sentence's verb), kind from a category cell
+and the metric from a target cell; inventory tables (also transposed) create entities of the table's type with their fields as
+`stated` claims; "-", TBD, n/a, "planned ..." and blank cells give `missing` claims; evidence is the cell with exact offsets. The model
+pass adds no second claim for a field a table row already gave. Replay: Case 2 requirement fields modality 11/21 -> 21/21,
+kind 5/7 -> 7/7, metric 0/3 -> 3/3; Case 1 and ParcelPoint unchanged; selfcheck 0 failures.
 
 **Next:** M6 (taxonomy, admission rules, one entity one type, the ten-section `report` view). Case 2 runs live only when the user says so.
 

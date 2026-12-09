@@ -1,0 +1,58 @@
+{
+  "_about": "Header synonyms for the deterministic table reader. Matching is case-insensitive on the whole header after trimming punctuation. No entry names anything from a test pack.",
+  "id_headers": ["id", "ref", "reference", "#", "no", "no.", "number", "req id", "requirement id", "nfr id", "item id", "key"],
+  "requirement_text_headers": ["requirement", "requirement text", "requirements", "statement", "requirement statement", "shall statement"],
+  "description_headers": ["description", "text", "detail", "details"],
+  "requirement_field_headers": {
+    "modality": ["priority", "p", "moscow", "moscow priority", "importance", "obligation"],
+    "kind": ["category", "area", "type", "requirement type", "nfr category", "quality attribute"],
+    "metric": ["target", "threshold", "metric", "measure", "acceptance target", "target value"]
+  },
+  "priority_values": {
+    "must": ["must", "must have", "m", "mandatory", "required", "essential", "shall"],
+    "should": ["should", "should have", "s", "desirable", "recommended"],
+    "may": ["could", "could have", "c", "optional", "may", "nice to have", "nice-to-have"]
+  },
+  "legend_words": {"must": ["mandatory", "must", "must have", "required", "essential"],
+                   "should": ["desirable", "should", "should have", "recommended"],
+                   "may": ["optional", "could", "could have", "nice to have", "may"]},
+  "category_kinds": {
+    "non_functional": ["performance", "availability", "reliability", "scalability", "capacity", "usability", "accessibility",
+                       "resilience", "latency", "maintainability", "operability", "observability", "safety", "ai safety",
+                       "quality", "recovery", "disaster recovery", "portability"],
+    "security": ["security", "authentication", "authorisation", "authorization", "access control", "identity", "encryption"],
+    "data": ["data", "data retention", "retention", "privacy", "data protection", "residency", "data residency", "backup"],
+    "compliance": ["compliance", "regulatory", "legal", "audit", "fairness", "governance", "regulation"],
+    "functional": ["functional", "function", "feature"]
+  },
+  "not_stated_values": ["-", "--", "—", "–", "tbd", "tbc", "n/a", "na", "none", "not set", "not stated", "unknown", "to be decided", "to be confirmed", "?"],
+  "name_headers": {
+    "ai_component": ["ai component", "ai components", "ai system", "ai capability", "ai feature", "ai use case", "ai model"],
+    "integration": ["external system", "external systems", "integration", "integrations", "external interface", "third-party system", "third party system", "partner system", "external service"],
+    "data_store": ["store", "data store", "data stores", "database", "databases", "repository"],
+    "component": ["component", "components", "application component", "module", "subsystem"],
+    "_by_heading": ["system", "name", "systems", "item"]
+  },
+  "heading_types": [
+    ["ai_component", ["ai register", "ai inventory", "ai components", "ai systems", "ai use", "models and agents", "ai and models"]],
+    ["integration", ["integration", "external", "interfaces", "third-party", "third party", "partner"]],
+    ["data_store", ["data store", "storage", "databases", "persistence"]],
+    ["component", ["component", "systems", "modules", "services", "building blocks", "architecture"]]
+  ],
+  "field_headers": {
+    "owner": ["owner", "owned by", "business owner", "accountable owner", "owning team", "team"],
+    "model_or_provider": ["model", "model or service", "service", "model or provider", "provider", "model/service", "llm"],
+    "protocol": ["protocol", "interface", "transport", "interface type"],
+    "authentication": ["auth", "authentication", "auth method", "authentication method", "credentials"],
+    "technology": ["technology", "tech", "stack", "platform", "technology stack"],
+    "purpose": ["purpose", "responsibility", "responsibilities", "description", "role in the system", "what it does"],
+    "contents": ["contents", "content", "holds", "data held", "stores"],
+    "direction": ["direction", "data flow", "flow"],
+    "human_approval": ["human approval", "approval", "human oversight", "human in the loop", "approval needed"],
+    "permitted_data": ["data allowed", "permitted data", "allowed data", "data it may use", "data permitted"],
+    "hosting_or_region": ["hosting", "region", "hosting or region", "hosted in", "location"],
+    "retention": ["retention", "kept for", "retention period"],
+    "data_classification": ["classification", "data classification", "sensitivity"],
+    "kind": ["type", "kind", "ai type", "category"]
+  }
+}

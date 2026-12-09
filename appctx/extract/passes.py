@@ -24,6 +24,8 @@ class Doc:
         self.failed_sections = []
         self.refs = {}                # "E1" -> entity id
         self.requirements = []        # entity ids in document order
+        self.rule_fields = {}         # (table block id, row) -> fields the table reader set from that row
+        self.rule_tables = set()      # table blocks read completely by rules
 
     def reject(self, proposal, reason, unit=None):
         self.rejected.append({"artifact_id": self.aid, "proposal": proposal, "reason": reason,
@@ -107,9 +109,23 @@ def inventory(gateway, doc, index, sections):
                     found["authored_id"] = item["authored_id"]
                     ids.add_claim(found, "authored_id", ids.stated(item["authored_id"], proof, "model"))
     run_sections(gateway, sections, inventory_request, handle, doc)
-    for number, entity in enumerate(sorted(doc.entities.values(), key=lambda e: e["_name_unit"]), 1):
-        doc.refs[f"E{number}"] = entity["id"]
+    assign_refs(doc)
     return doc
+
+
+def assign_refs(doc):
+    """E1, E2 ... for the entities the fields pass may attach facts to, in document order."""
+    doc.refs = {}
+    named = [e for e in doc.entities.values() if e.get("_name_unit")]
+    for number, entity in enumerate(sorted(named, key=lambda e: e["_name_unit"]), 1):
+        doc.refs[f"E{number}"] = entity["id"]
+
+
+def ruled(doc, unit, field):
+    """True when the table reader already set this field from the unit's table row."""
+    if unit.get("row") is None:
+        return False
+    return field in doc.rule_fields.get((unit["block_id"], unit["row"]), ())
 
 
 def names_in(unit, entity):
@@ -134,6 +150,8 @@ def subject_for(doc, index, unit, entity):
 
 
 def add_field(doc, index, entity, field, unit, quote, value, link):
+    if ruled(doc, unit, field):
+        return                         # read from the table by rules; the model's copy adds nothing
     evidence = verify.unit_evidence(index, unit, quote)
     if evidence is None:
         doc.reject({"entity": entity["name"], "field": field, "quote": quote}, "quote does not appear in the cited unit", unit)
@@ -191,7 +209,11 @@ def add_requirement(doc, index, item, unit, kind):
     entity = ids.new_entity(doc.application, "requirement", name, authored_id=authored,
                             display_name=None if authored else (name[:60] + ("..." if len(name) > 60 else "")))
     if entity["id"] in doc.entities:
-        return doc.entities[entity["id"]]
+        found = doc.entities[entity["id"]]
+        if "kind" not in found["claims"]:            # a table row without a category column: the model's label, as before
+            ids.add_claim(found, "kind", ids.claim(item.get("label") or "functional", "inferred", evidence=[evidence],
+                                                   rule="model_classification", inferred_from=[evidence["unit_id"]]))
+        return found
     entity["sources"] = [doc.aid]
     ids.add_claim(entity, "text", ids.stated(text, evidence, "parser"))
     for field, fn, model_value in (("modality", cues.modality, item.get("modality")),

@@ -3,7 +3,7 @@ from datetime import date
 from time import monotonic
 import traceback
 
-from ..extract import features, passes, relations, sections as sectioning, verify
+from ..extract import features, passes, relations, sections as sectioning, tables, verify
 from ..model import Gateway, ModelError, ModelMiss
 from ..resolve.diagram_merge import merge_diagrams
 from ..resolve import analyse, conflicts as find_conflicts, gaps as find_gaps, merge
@@ -111,6 +111,10 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         parts = sectioning.build_sections(ledger)
         log(f"{ledger['artifact']['filename']}: {len(parts)} section(s)")
         passes.inventory(gateway, doc, index, parts)
+        read = tables.read(doc, index)
+        passes.assign_refs(doc)
+        if read:
+            log(f"{ledger['artifact']['filename']}: {read} table(s) read by rules")
         passes.fields(gateway, doc, index, parts)
         log(f"{ledger['artifact']['filename']}: {len(doc.entities)} entities, {len(doc.rejected)} rejected")
     log("stage: checking evidence and merging")

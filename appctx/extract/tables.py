@@ -1,0 +1,435 @@
+"""Deterministic table reader: column headers (synonyms in config/tables.json) map cells to fields without the model.
+
+- Requirement tables (ID | Requirement | Priority | Category | Target): requirement entities with modality from the priority cell
+  (MoSCoW, or a code defined by a legend line in the same document), kind from the category cell, metric from the target cell.
+- Inventory tables (components, AI register, data stores, external systems), also transposed (field names down the first
+  column): entities of the table's type with their fields as `stated` claims.
+- A cell that says "-", TBD, n/a or is blank gives an explicit `missing` claim, never a value.
+Every value carries the cell text as evidence, with exact offsets in the table block, so selfcheck verifies it like any quote.
+The cells read here are recorded on the Doc so the model pass does not add a second claim for the same field from the same row.
+"""
+import json
+import re
+from functools import lru_cache
+from pathlib import Path
+
+from ..core import ids
+from ..core.vocab import FIELDS
+from ..ledger.identifiers import PATTERN as ID_PATTERN
+from . import cues, verify
+
+CONFIG = Path(__file__).resolve().parents[2] / "config" / "tables.json"
+
+
+@lru_cache(maxsize=1)
+def config():
+    return json.loads(CONFIG.read_text(encoding="utf-8"))
+
+
+def norm(text):
+    return " ".join(re.sub(r"[^\w#/+&-]+", " ", str(text).casefold()).split())
+
+
+def lookup(table, header):
+    """table: {field: [synonyms]} -> field for this header, or None."""
+    key = norm(header)
+    for field, words in table.items():
+        if not field.startswith("_") and key in (norm(w) for w in words):
+            return field
+    return None
+
+
+NOT_YET = re.compile(r"^\W*(?:planned|future|later release|not yet|pending|to follow|coming)\b", re.I)
+
+
+def not_stated(text):
+    """'-', TBD, n/a, blank, or a cell that only says the value is still to come ('Planned for v2')."""
+    value = " ".join(str(text).split()).strip(" .").casefold()
+    return (value == "" or value in (w.casefold() for w in config()["not_stated_values"]) or cues.is_placeholder(text)
+            or bool(NOT_YET.match(value)))
+
+
+class Grid:
+    """A table block as rows of cells; a cell is the list of its units (usually one)."""
+    def __init__(self, ledger, block):
+        self.block = block
+        cells = {}
+        for unit in ledger["units"]:
+            if unit["block_id"] == block["id"] and unit.get("row") is not None:
+                cells.setdefault((unit["row"], unit.get("column") or 0), []).append(unit)
+        self.cells = cells
+        self.rows = sorted({r for r, _ in cells})
+        self.columns = sorted({c for _, c in cells})
+        header_rows = block["metadata"].get("header_rows") or [self.rows[0]] if self.rows else []
+        self.header = header_rows[0] if header_rows else None
+
+    def text(self, row, column):
+        return " ".join(u["text"] for u in self.cells.get((row, column), [])).strip()
+
+    def units(self, row, column):
+        return self.cells.get((row, column), [])
+
+
+def cell_evidence(index, units):
+    first, last = units[0], units[-1]
+    return verify.evidence(index, first, first["start"], last["end"])
+
+
+class Reader:
+    def __init__(self, doc, index):
+        self.doc, self.index = doc, index
+        self.legend = legend_codes(doc.ledger)
+
+    # -- claims -------------------------------------------------------------------------------------------------------------
+    def mark(self, grid, row, field):
+        self.doc.rule_fields.setdefault((grid.block["id"], row), set()).add(field)
+
+    def missing(self, entity, field, grid, row, column, header):
+        units = grid.units(row, column)
+        if units:
+            ev = cell_evidence(self.index, units)
+            claim = ids.claim(None, "missing", evidence=[ev], extractor="rule", rule="table_cell_not_stated",
+                              note=f"the '{header}' cell says '{ev['quote'].strip()}'")
+        else:
+            claim = ids.claim(None, "missing", extractor="rule", rule="table_cell_not_stated",
+                              note=f"the '{header}' cell is blank in {grid.block['id']} row {row}")
+        entity["claims"][field] = [c for c in entity["claims"].get(field, []) if c["status"] != "missing"] + [claim]
+
+    def stated(self, entity, field, grid, row, column, value=None, rule=None):
+        units = grid.units(row, column)
+        ev = cell_evidence(self.index, units)
+        if value is None:
+            value = " ".join(ev["quote"].split())
+        header = grid.text(grid.header, column) if grid.header is not None else ""
+        claim = ids.stated(value, ev, "rule", note=f"from the '{header}' column" if header else None)
+        entity["claims"][field] = [c for c in entity["claims"].get(field, []) if c["status"] not in ("missing",)]
+        ids.add_claim(entity, field, claim)
+
+    # -- requirement tables -------------------------------------------------------------------------------------------------
+    def requirement_table(self, grid, headers):
+        c = config()
+        id_col = next((k for k, h in headers.items() if norm(h) in map(norm, c["id_headers"])), None)
+        text_col = next((k for k, h in headers.items() if norm(h) in map(norm, c["requirement_text_headers"])), None)
+        fields = {k: lookup(c["requirement_field_headers"], h) for k, h in headers.items()}
+        fields = {k: f for k, f in fields.items() if f}
+        if text_col is None and fields:
+            text_col = next((k for k, h in headers.items() if norm(h) in map(norm, c["description_headers"])), None)
+        if id_col is None or text_col is None:
+            return False
+        ids_found = [grid.text(r, id_col) for r in grid.rows if r != grid.header]
+        if not ids_found or sum(bool(ID_PATTERN.fullmatch(i.strip())) for i in ids_found) < max(1, len(ids_found) // 2):
+            return False
+        for row in grid.rows:
+            if row == grid.header or not grid.units(row, text_col) or not ID_PATTERN.fullmatch(grid.text(row, id_col).strip()):
+                continue
+            self.requirement_row(grid, row, id_col, text_col, fields, headers)
+        return True
+
+    def requirement_row(self, grid, row, id_col, text_col, fields, headers):
+        doc, index = self.doc, self.index
+        authored = grid.text(row, id_col).strip()
+        text_units = grid.units(row, text_col)
+        text = grid.text(row, text_col)
+        entity = ids.new_entity(doc.application, "requirement", authored, authored_id=authored)
+        entity = doc.entities.setdefault(entity["id"], entity)
+        if not entity["sources"]:
+            entity["sources"] = [doc.aid]
+            doc.requirements.append(entity["id"])
+        ev = cell_evidence(index, text_units)
+        if "text" not in entity["claims"]:
+            ids.add_claim(entity, "text", ids.stated(" ".join(ev["quote"].split()) if len(text_units) > 1 else text_units[0]["text"].strip(),
+                                                     ev, "parser"))
+        if "authored_id" not in entity["claims"]:
+            ids.add_claim(entity, "authored_id", ids.stated(authored, cell_evidence(index, grid.units(row, id_col)), "rule"))
+        unit = text_units[0]
+        self.mark(grid, row, "requirement")
+        priority = None
+        for column, field in fields.items():
+            cell = grid.text(row, column)
+            if field == "modality":
+                if not_stated(cell):
+                    continue
+                value, rule, extra = self.priority(cell)
+                if value:
+                    priority = (value, column, rule, extra)
+            elif field == "kind":
+                kind = lookup(config()["category_kinds"], cell) if cell else None
+                if kind:
+                    entity["claims"]["kind"] = [ids.claim(kind, "inferred", evidence=[cell_evidence(index, grid.units(row, column))],
+                                                          extractor="rule", rule="table_category_column",
+                                                          inferred_from=[grid.units(row, column)[0]["id"]],
+                                                          note=f"category '{cell}' maps to {kind}")]
+            elif field == "metric":
+                if not_stated(cell):
+                    if "metric" not in entity["claims"]:
+                        self.missing(entity, "metric", grid, row, column, headers[column])
+                    continue
+                found = cell_metric(cell, text)
+                if found:
+                    units = grid.units(row, column)
+                    ev = cell_evidence(index, units)
+                    entity["claims"]["metric"] = [ids.stated(found, ev, "rule", note=f"from the '{headers[column]}' column")]
+        # modality: a priority cell beats the verb in the sentence; polarity from the sentence, else affirmative (it is a requirement)
+        verb = cues.modality(text)
+        if priority:
+            value, column, rule, extra = priority
+            cell_units = grid.units(row, column)
+            ev = cell_evidence(index, cell_units)
+            note = f"the sentence's verb '{verb[1]}' suggests {verb[0]}; the priority cell decides" if verb and verb[0] != value else None
+            if rule == "priority_legend":
+                claim = ids.claim(value, "inferred", evidence=[ev, extra["evidence"]], extractor="rule", rule="priority_legend",
+                                  inferred_from=[cell_units[0]["id"], extra["evidence"]["unit_id"]], note=note)
+            else:
+                cue = ev["quote"].strip()
+                claim = ids.stated(value, ev, "rule", basis={"cue": cue, "start": 0, "end": len(cue)},
+                                   note=" ".join(filter(None, [f"from the '{headers[column]}' column", note])))
+            entity["claims"]["modality"] = [claim]
+        polarity = cues.polarity(text)
+        if polarity:
+            entity["claims"]["polarity"] = [ids.stated(polarity[0], verify.unit_evidence(index, unit, polarity[1]) or ev, "rule",
+                                                       basis={"cue": polarity[1], "start": polarity[2], "end": polarity[3]})]
+        elif priority:
+            entity["claims"]["polarity"] = [ids.claim("affirmative", "inferred", evidence=[ev], extractor="rule",
+                                                      rule="priority_cell_without_negation", inferred_from=[unit["id"]],
+                                                      note="a prioritised requirement with no negation is affirmative")]
+        elif "polarity" not in entity["claims"]:
+            entity["claims"]["polarity"] = [ids.claim(None, "missing", extractor="rule", rule="no_modal_cue",
+                                                      note=f"no modal word or priority found for {unit['id']}")]
+        if not priority and "modality" not in entity["claims"]:
+            if verb:
+                entity["claims"]["modality"] = [ids.stated(verb[0], verify.unit_evidence(index, unit, verb[1]), "rule",
+                                                           basis={"cue": verb[1], "start": verb[2], "end": verb[3]})]
+            else:
+                entity["claims"]["modality"] = [ids.claim(None, "missing", extractor="rule", rule="no_modal_cue",
+                                                          note=f"no modal word (must, should, may) or priority found for {unit['id']}")]
+        if "kind" not in entity["claims"]:
+            cue = cues.requirement_kind(text)
+            if cue:
+                entity["claims"]["kind"] = [ids.stated(cue[0], verify.unit_evidence(index, unit, cue[1]), "rule",
+                                                       basis={"cue": cue[1], "start": cue[2], "end": cue[3]})]
+        if "metric" not in entity["claims"]:
+            found = cues.metric(text)
+            if found:
+                entity["claims"]["metric"] = [ids.stated(found[0], verify.unit_evidence(index, unit, text[found[1]:found[2]]), "rule")]
+
+    def priority(self, cell):
+        key = norm(cell)
+        if key in self.legend:
+            return self.legend[key][0], "priority_legend", {"evidence": self.legend[key][1]}
+        value = lookup(config()["priority_values"], cell)
+        if value:
+            return value, "priority_column", None
+        first = norm(cell).split(" ")[0] if cell.strip() else ""      # "Must have (release 1)"
+        value = lookup(config()["priority_values"], first) if len(first) > 1 else None
+        return (value, "priority_column", None) if value else (None, None, None)
+
+    # -- inventory tables ---------------------------------------------------------------------------------------------------
+    def inventory_table(self, grid, headers, heading):
+        c = config()
+        names = c["name_headers"]
+        name_col, entity_type = None, None
+        for column, header in headers.items():
+            found = lookup({k: v for k, v in names.items() if not k.startswith("_")}, header)
+            if found:
+                name_col, entity_type = column, found
+                break
+            if norm(header) in map(norm, names["_by_heading"]):
+                name_col, entity_type = column, heading_type(heading)
+                if entity_type:
+                    break
+                name_col = None
+        if name_col is None or entity_type is None:
+            return False
+        columns = {k: lookup(c["field_headers"], h) for k, h in headers.items() if k != name_col}
+        id_col = next((k for k, h in headers.items() if norm(h) in map(norm, c["id_headers"])), None)
+        for row in grid.rows:
+            if row == grid.header or not grid.units(row, name_col):
+                continue
+            self.inventory_record(entity_type, grid, row, name_col, id_col, columns, headers,
+                                  cell=lambda r, col: (grid.units(r, col), grid.text(r, col)))
+        return True
+
+    def transposed_table(self, grid, heading):
+        """Field names down the first column, one entity per further column."""
+        c = config()
+        first_col = grid.columns[0]
+        labels = {row: grid.text(row, first_col) for row in grid.rows}
+        names = c["name_headers"]
+        name_row, entity_type = None, None
+        for row, label in labels.items():
+            found = lookup({k: v for k, v in names.items() if not k.startswith("_")}, label)
+            if found:
+                name_row, entity_type = row, found
+                break
+            if norm(label) in map(norm, names["_by_heading"]) and heading_type(heading):
+                name_row, entity_type = row, heading_type(heading)
+                break
+        fields = {row: lookup(c["field_headers"], label) for row, label in labels.items() if row != name_row}
+        if sum(1 for f in fields.values() if f and f in FIELDS.get(entity_type or "", ())) < 2 or name_row is None:
+            return False
+        id_row = next((r for r, l in labels.items() if norm(l) in map(norm, c["id_headers"])), None)
+        for column in grid.columns[1:]:
+            if not grid.units(name_row, column):
+                continue
+            # read column-wise: swap row and column for the record helper
+            self.inventory_record(entity_type, grid, column, name_row, id_row, fields, labels, transposed=True)
+        return True
+
+    def inventory_record(self, entity_type, grid, key, name_at, id_at, columns, headers, cell=None, transposed=False):
+        doc, index = self.doc, self.index
+
+        def at(position):
+            row, column = (position, key) if transposed else (key, position)
+            return grid.units(row, column), grid.text(row, column), row, column
+        name_units, name_text, nrow, ncol = at(name_at)
+        if not_stated(name_text) or len(name_units) != 1:
+            return
+        unit = name_units[0]
+        from .passes import TRAILING_ACRONYM
+        written, acronym = name_text.strip(), None
+        trailing = TRAILING_ACRONYM.match(written)
+        if trailing:
+            written, acronym = trailing["full"].strip(), trailing["short"]
+        span = verify.locate_name(unit, written)
+        if span is None:
+            return
+        name = index.blocks[unit["block_id"]]["original_text"][span[0]:span[1]]
+        entity = retype(doc, ids.new_entity(doc.application, entity_type, name))
+        if "name" not in entity["claims"]:
+            ids.add_claim(entity, "name", ids.stated(name, verify.evidence(index, unit, *span), "rule", note="from an inventory table"))
+        entity.setdefault("_name_unit", unit["id"])
+        if not entity["sources"]:
+            entity["sources"] = [doc.aid]
+        if acronym and acronym not in entity["aliases"]:
+            entity["aliases"] = sorted(set(entity["aliases"]) | {acronym})
+        row_key = nrow if not transposed else None
+        if id_at is not None:
+            id_units, id_text, _, _ = at(id_at)
+            if id_units and ID_PATTERN.fullmatch(id_text.strip()) and not entity.get("authored_id"):
+                entity["authored_id"] = id_text.strip()
+                ids.add_claim(entity, "authored_id", ids.stated(id_text.strip(), cell_evidence(index, id_units), "rule"))
+        allowed = FIELDS.get(entity_type, ())
+        for position, field in columns.items():
+            if not field or position == id_at:
+                continue
+            units, text, row, column = at(position)
+            header = headers.get(position, "")
+            if field == "kind":
+                if entity_type == "ai_component" and units and not not_stated(text):
+                    cue = cues.ai_kind(text)
+                    if cue:
+                        ev = verify.unit_evidence(index, units[0], cue[1])
+                        if ev:
+                            entity["claims"]["kind"] = [ids.stated(cue[0], ev, "rule", basis={"cue": cue[1], "start": cue[2], "end": cue[3]})]
+                continue
+            if field not in allowed:
+                continue
+            if not units or not_stated(text):
+                self.missing(entity, field, grid, row, column, header)
+            else:
+                self.stated(entity, field, grid, row, column)
+            if row_key is not None:
+                self.mark(grid, row_key, field)
+        if row_key is not None:
+            self.mark(grid, row_key, "name")
+
+
+def heading_type(heading):
+    words = norm(heading)
+    for entity_type, cues_ in config()["heading_types"]:
+        if any(norm(c) in words for c in cues_):
+            return entity_type
+    return None
+
+
+def retype(doc, entity):
+    """One name, one type: a table states the type, so an entity the model typed differently in this document is moved here."""
+    if entity["id"] in doc.entities:
+        return doc.entities[entity["id"]]
+    key = ids.normalise(entity["name"])
+    for other in list(doc.entities.values()):
+        if other["type"] in FIELDS and other["type"] != entity["type"] and ids.normalise(other["name"]) == key:
+            del doc.entities[other["id"]]
+            for field, claims in other["claims"].items():
+                if field == "name" or field in FIELDS.get(entity["type"], ()) or field in ("authored_id",):
+                    for claim in claims:
+                        ids.add_claim(entity, field, claim)
+            entity["aliases"] = sorted(set(entity["aliases"]) | set(other["aliases"]))
+            entity["authored_id"] = entity.get("authored_id") or other.get("authored_id")
+            entity["_name_unit"] = other.get("_name_unit")
+            entity["sources"] = other["sources"]
+            for ref, eid in doc.refs.items():
+                if eid == other["id"]:
+                    doc.refs[ref] = entity["id"]
+            break
+    doc.entities[entity["id"]] = entity
+    return entity
+
+
+LEGEND = re.compile(r"(?<![\w-])(?P<code>[A-Z]{1,3}\d{0,2})\s*(?:=|:|means|is|–|—|-)\s*(?P<word>[A-Za-z][A-Za-z -]{2,20}?)(?=\s*(?:[,;.)]|$|\band\b))")
+
+
+def legend_codes(ledger):
+    """Codes a document defines for priorities ('P1 = mandatory, P2 = desirable'): code -> (modality, evidence)."""
+    words = config()["legend_words"]
+    found = {}
+    index = None
+    for unit in ledger["units"]:
+        if unit.get("row") is not None:
+            continue
+        for match in LEGEND.finditer(unit["text"]):
+            value = lookup(words, match["word"].strip())
+            if value:
+                if index is None:
+                    index = verify.Index([ledger])
+                start = unit["start"] + match.start()
+                found.setdefault(norm(match["code"]), (value, verify.evidence(index, unit, start, unit["start"] + match.end())))
+    return found
+
+
+NUMBER = re.compile(r"(?P<op>under|below|less than|within|no more than|at most|up to|at least|above|over|more than|greater than|"
+                    r"minimum of|maximum of|min|max|<=|>=|<|>|≥|≤)?\s*(?<![A-Za-z\d.])(?P<value>\d+(?:[.,]\d+)?)\s*(?P<unit>ms|milliseconds?|seconds?|secs?|s|"
+                    r"minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|%|percent|rps|requests per second|mb|gb)?(?![\w.])", re.I)
+UNIT_WORD = {"second": "s", "seconds": "s", "sec": "s", "secs": "s", "s": "s", "millisecond": "ms", "milliseconds": "ms", "ms": "ms",
+             "percent": "%", "%": "%", "minute": "minutes", "min": "minutes", "mins": "minutes", "hour": "hours", "hr": "hours",
+             "hrs": "hours"}
+MORE_OPS = {"up to": "<=", "minimum of": ">=", "maximum of": "<=", "min": ">=", "max": "<="}
+
+
+def cell_metric(cell, sentence=""):
+    """A target cell ('p95 under 2 seconds', '99.9%', 'at least 0.8') -> {name, operator, value, unit}."""
+    match = NUMBER.search(cell)
+    if not match:
+        return None
+    unit = (match["unit"] or "").lower()
+    unit = UNIT_WORD.get(unit, unit)
+    op_word = (match["op"] or "").lower()
+    operator = cues.OPERATORS.get(op_word) or MORE_OPS.get(op_word)
+    named = cues.METRIC_NAME.search(cell) or cues.METRIC_NAME.search(sentence)
+    name = " ".join(named[0].lower().split()) if named else ""
+    name = "availability" if name.startswith("availab") else name
+    if name and name != "availability":
+        name = cues.percentile_label(cell, name) if re.search(r"\bp\d{2}\b|percentile", cell, re.I) and not name.startswith("p9") else name
+    if operator is None:
+        operator = ">=" if (name == "availability" or unit == "%") else "="
+    return {"name": name or "target", "operator": operator, "value": match["value"].replace(",", ""), "unit": unit}
+
+
+def read(doc, index):
+    """Read every table of the document. Returns the number of tables read by rules."""
+    reader = Reader(doc, index)
+    heading, done = "", 0
+    for block in doc.ledger["blocks"]:
+        if block["kind"] == "heading":
+            heading = block["original_text"]
+            continue
+        if block["kind"] != "table":
+            continue
+        grid = Grid(doc.ledger, block)
+        if grid.header is None or len(grid.rows) < 2:
+            continue
+        headers = {column: grid.text(grid.header, column) for column in grid.columns}
+        if reader.requirement_table(grid, headers) or reader.inventory_table(grid, headers, heading) or reader.transposed_table(grid, heading):
+            done += 1
+            doc.rule_tables.add(block["id"])
+    return done
