@@ -1,0 +1,10 @@
+azure.env
+.env
+data/
+runs/
+*.sqlite
+*.sqlite-*
+__pycache__/
+.venv/
+node_modules/
+.DS_Store
