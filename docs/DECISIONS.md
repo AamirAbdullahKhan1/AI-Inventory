@@ -12,9 +12,9 @@ verifier with rejected list, merge, conflicts, gaps, source authority, SQLite st
 compressed), `doc_vs_diagram` conflicts and diagram-only components, source authority with dates, query endpoints, delete and retention option,
 `docs/APP_CONTEXT_JSON.md`, README walk-through.
 
-**M4 work (in progress):** 1 live readiness (done), 2 checkpoint live run, 3 parser fixes, 4 Case 1 live + general fixes, 5 layered/AI diagrams, 6 UI bugs.
+**M4 complete (tag m4):** live readiness, checkpoint live run, parser structure, Case 1 rounds, layered and AI-view diagrams, UI fixes.
 
-**Next (M4):** CHECKPOINT. Ask the user for consent for ONE live run on the three fixtures (show the call and token estimate first).
+**Next:** Case 2 as a generalisation check, only when the user says so. Ask the user for consent for ONE live run on the three fixtures (show the call and token estimate first).
 Do not tune prompts or rules before the first live result is shown.
 
 **Known problems:**

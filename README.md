@@ -54,6 +54,14 @@ Conflicts and gaps, Rejected, Sources (click "Show in source" on any quote), JSO
 Every item has Confirm / Reject (and Edit for claims); each needs your name and a reason. "Delete application" removes its runs, reviews
 and cached model answers.
 
+## Live model, packs and limits (M4)
+Settings live in `azure.env` (never printed, logged or committed). Live runs need the consent box in the page or `--live-consent` on the command line.
+```
+python -m appctx pack <app> <folder> --mode replay|live --expected <key.json>   # every file in <folder>\documents, then eval
+python -m appctx usage                                                           # live tokens used this session (cap 20,000,000 input)
+```
+Per-run limits default to 400 calls / 3,000,000 input / 400,000 output tokens, with ceilings 1,000 / 8,000,000 / 1,000,000 (`APPCTX_MAX_CALLS`, `APPCTX_MAX_INPUT_TOKENS`, `APPCTX_MAX_OUTPUT_TOKENS`); the page and `--max-*` flags may lower them, never raise them. Optional `APPCTX_PRICE_INPUT_PER_1M` and `APPCTX_PRICE_OUTPUT_PER_1M` turn on cost estimates. Every live response is cached, so `--mode replay` repeats a run with no calls.
+
 ## Modes
 
 | mode | what it does |
