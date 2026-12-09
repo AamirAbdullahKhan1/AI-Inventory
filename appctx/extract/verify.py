@@ -8,8 +8,14 @@ MIN_VALUE = 3
 class Index:
     """Blocks and units of one or more ledgers, by id."""
     def __init__(self, ledgers):
-        self.blocks, self.units, self.artifacts = {}, {}, {}
+        self.blocks, self.units, self.artifacts, self.diagram_labels = {}, {}, {}, {}
         for ledger in ledgers:
+            from ..diagrams.parse import parse as parse_diagram
+            for supplied in ledger.get("supplied_diagrams", []):
+                parsed = parse_diagram(supplied)
+                aid = ledger["artifact"]["artifact_id"]
+                self.diagram_labels.update({(aid, n["id"]): n["label"] for n in parsed["nodes"]})
+                self.diagram_labels.update({(aid, e["id"]): e["label"] or "(unlabelled connector)" for e in parsed["edges"]})
             self.artifacts[ledger["artifact"]["artifact_id"]] = ledger["artifact"]
             self.blocks.update({b["id"]: b for b in ledger["blocks"]})
             self.units.update({u["id"]: u for u in ledger["units"]})
@@ -91,5 +97,6 @@ def check_evidence(index, point):
 
 
 def fingerprint(points):
-    packed = "|".join(f"{p.get('unit_id')}:{p.get('start')}:{p.get('end')}:{p.get('quote')}" for p in points)
+    """Identifies what was quoted, not where: ids and offsets may move between revisions, the words may not."""
+    packed = "|".join(sorted(squash(p.get("quote") if p.get("quote") is not None else p.get("label", "")) for p in points))
     return sha256(packed.encode("utf-8")).hexdigest()[:16]

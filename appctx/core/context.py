@@ -43,7 +43,7 @@ def export_entity(entity, reviews):
             for original in claims[field]:
                 original["review"] = {**original["review"], "state": "superseded"}
             claims[field].append({"value": edit["edit"]["value"], "status": "inferred", "evidence": [], "extractor": "human",
-                                  "rule": "human_edit", "inferred_from": [u for c in items for e in c["evidence"] for u in [e["unit_id"]]][:5],
+                                  "rule": "human_edit", "inferred_from": [u for c in items for e in c["evidence"] for u in [e.get("unit_id")] if u][:5],
                                   "note": edit["reason"], "review": {"state": "edited", "reviewer": edit["reviewer"], "at": edit["at"],
                                                                       "reason": edit["reason"], "decision": "edit"}})
     out["claims"] = claims
@@ -107,4 +107,6 @@ def build(results, meta, reviews, app, *, mode):
                                      "reviewer": v["reviewer"], "at": v["at"]} for k, v in sorted(reviews.items())]},
            "rejected": results["rejected"],
            "x_reserved": {"code_entities": [], "dependencies": [], "data_flows": [], "trust_boundaries": []}}
+    from ..diagrams.generate import generate
+    doc["diagrams"] = doc["diagrams"] + generate(doc)
     return doc

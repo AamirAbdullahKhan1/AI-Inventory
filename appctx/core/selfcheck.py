@@ -83,7 +83,10 @@ def check(doc, index):
 
 def check_point(point, index):
     if point.get("type") == "diagram":
-        return None if point.get("label") is not None and point.get("element_id") else "diagram evidence needs element_id and label"
+        actual = index.diagram_labels.get((point.get("artifact_id"), point.get("element_id")))
+        if actual is None:
+            return "diagram element does not exist"
+        return None if actual == point.get("label") else "diagram label does not match the element"
     return verify.check_evidence(index, point)
 
 

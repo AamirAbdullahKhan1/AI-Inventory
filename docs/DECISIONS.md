@@ -2,21 +2,28 @@
 
 ## Build status
 
-**Done (M1, tag `m1`):** ledger parser (DOCX, MD, TXT, PDF, diagram sources), contracts (claims, evidence, entities, relationships),
-model gateway (live / replay / fake / off, cache, budget, consent), passes 1-3, deterministic classification cues,
-verifier with rejected list, feature grouping, entity merge, conflicts, gaps, source authority, SQLite store, export,
-JSON Schema, selfcheck, eval, query, review, CLI (`run`, `export`, `selfcheck`, `eval`, `query`, `review`, `delete`).
-Three synthetic fixtures, answer key and scripted fake replies.
+**Done (M1, tag `m1`):** ledger parser, contracts, model gateway (live / replay / fake / off, cache, budget, consent), passes 1-3,
+verifier with rejected list, merge, conflicts, gaps, source authority, SQLite store, export, JSON Schema, selfcheck, eval, query, review, CLI.
+
+**Done (M2, tag `m2`):** multi-document runs, revisions with diff, review survival across revisions, relationship checks
+(negation, modality, wording, direction), generated diagrams, local server with upload / status / Summary / Architecture / JSON.
+
+**Done (M3, tag `m3`):** all UI tabs with review controls and source highlighting, supplied-diagram parsing (Mermaid, draw.io including
+compressed), `doc_vs_diagram` conflicts and diagram-only components, source authority with dates, query endpoints, delete and retention option,
+`docs/APP_CONTEXT_JSON.md`, README walk-through.
 
 **In progress:** nothing.
 
-**Next:** M2 (re-upload and revision diff check, diagram generation and validation, local server with a minimal UI).
-Then M3 (all UI tabs, supplied-diagram parsing, query endpoints, README walk-through).
+**Next:** CHECKPOINT. Ask the user for consent for ONE live run on the three fixtures (show the call and token estimate first).
+Do not tune prompts or rules before the first live result is shown.
 
 **Known problems:**
-- The fixtures, the answer key and the fake replies were written by the same agent that wrote the extractor. Fake-mode
-  results prove the pipeline works as designed. They say nothing about real-world accuracy.
-- No live model call has been made. The first one waits for explicit consent after M3.
+- The fixtures, answer key and fake replies were written by the same agent that wrote the extractor. Fake-mode results prove the
+  pipeline works as designed; they say nothing about real-world accuracy.
+- No live model call has been made, so `live.py` (Azure transport, retries, truncation handling) is untested against a real service.
+- The UI was exercised in the in-app browser only (all tabs rendered, review dialog, Mermaid render, source highlighting); no screen-reader pass.
+- `style-src 'unsafe-inline'` is allowed in the CSP because Mermaid injects a `<style>` element into its SVG.
+- Mermaid element clicks on the drawn SVG are not wired; the "Elements" list under each diagram provides the click-through to quotes.
 
 ## Decisions
 
@@ -73,3 +80,17 @@ Each entry is one decision. Newest at the bottom.
 - **Authentication / multi-tenancy:** the server binds to 127.0.0.1 only. Applications are already isolated by id.
 - **OCR / image diagrams:** images are stored as "uploaded, not parsed"; a parser could emit `supplied_diagrams`.
 - **XLSX / PPTX:** new parsers returning the same ledger shape.
+- **Mermaid security.** `securityLevel: "strict"`, `htmlLabels: false`; the SVG is parsed with `DOMParser` (`image/svg+xml`) and imported;
+  the UI uses no `innerHTML` at all, so there is no exception to the textContent rule.
+- **Diagram evidence.** Supplied diagrams give `diagram` evidence `{artifact_id, element_id, label}`; element ids are `n:<id>` and
+  `e:<from>><to>:<n>`; an unlabelled connector has the label "(unlabelled connector)". Selfcheck re-parses the source to confirm both.
+- **Diagram conflicts.** `doc_vs_diagram` is raised only when the diagram and a stated text relationship give the same relation in opposite
+  directions. Different relations between the same pair (calls vs authenticates with) are compatible, not conflicts.
+- **Diagram-only components.** A diagram label matching no entity becomes a `stated` component with `source: "diagram_only"`; its type
+  is not guessed from the shape.
+- **Evidence fingerprint** (for review survival) hashes the normalised quotes, not ids or offsets, so a revision that moves a sentence
+  keeps its review and a revision that rewrites it asks for re-review.
+- **Gaps** are only the governance fields listed in `core/vocab.py` (`AI_REQUIRED`, `INTEGRATION_REQUIRED`); other missing AI fields are
+  `missing` claims, not gaps.
+- **Source authority** reads `Status` table rows, `Status: x` lines and "This section/document is superseded|draft|..." notes, plus
+  "effective from YYYY-MM-DD" against `as_of`. A document with no status statement is `unknown` and makes the run `needs_review`.

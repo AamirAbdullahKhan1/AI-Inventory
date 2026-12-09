@@ -21,7 +21,7 @@ def side(claim, index):
     point = claim["evidence"][0] if claim["evidence"] else None
     return {"value": claim["value"], "artifact_id": point["artifact_id"] if point else None,
             "file": index.artifacts[point["artifact_id"]]["filename"] if point else None,
-            "unit_id": point["unit_id"] if point else None, "quote": point["quote"] if point else None,
+            "unit_id": point.get("unit_id") if point else None, "quote": point.get("quote") if point else None,
             "evidence": [point] if point else []}
 
 

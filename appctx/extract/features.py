@@ -11,7 +11,7 @@ def label(entity):
 def first_unit(entity):
     for claims in entity["claims"].values():
         for item in claims:
-            if item["evidence"]:
+            if item["evidence"] and "unit_id" in item["evidence"][0]:
                 return item["evidence"][0]["unit_id"]
     return None
 

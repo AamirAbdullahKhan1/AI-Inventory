@@ -118,8 +118,8 @@ def main(argv=None):
             if args.out:
                 write(args.out, doc)
             return 0 if doc["run"]["status"] != "failed" else 1
-        doc = service.current_export(store, args.application) if args.command != "delete" else None
-        if args.command in ("export", "selfcheck", "eval", "query") and doc is None:
+        doc = service.current_export(store, args.application) if args.command in ("export", "selfcheck", "eval", "query", "review") else None
+        if args.command in ("export", "selfcheck", "eval", "query", "review") and doc is None:
             print("error: no finished run for that application", file=sys.stderr)
             return 2
         if args.command == "export":

@@ -4,6 +4,7 @@ import traceback
 
 from ..extract import features, passes, relations, sections as sectioning, verify
 from ..model import Gateway, ModelError, ModelMiss
+from ..resolve.diagram_merge import merge_diagrams
 from ..resolve import analyse, conflicts as find_conflicts, gaps as find_gaps, merge
 from . import ids
 
@@ -21,7 +22,7 @@ def evidence_units(entity):
     out = set()
     for claims in entity["claims"].values():
         for item in claims:
-            out.update(e["unit_id"] for e in item["evidence"])
+            out.update(e["unit_id"] for e in item["evidence"] if "unit_id" in e)
     return out
 
 
@@ -33,7 +34,7 @@ def apply_authority(entities, excluded_units, index):
             keep = []
             for item in claims:
                 points = item["evidence"]
-                if points and all(p["unit_id"] in excluded_units for p in points):
+                if points and all(p.get("unit_id") in excluded_units for p in points):
                     dropped.append({"entity": entity["name"], "type": entity["type"], "field": field, "value": item["value"],
                                     "artifact_id": points[0]["artifact_id"], "unit_id": points[0]["unit_id"],
                                     "quote": points[0]["quote"]})
@@ -113,7 +114,7 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
             found, unread = relations.relationships(gateway, doc, index, graph_entities)
             unreviewed_by_doc[doc.aid] = unread
             for rel in found:
-                if rel["evidence"][0]["unit_id"] in excluded:
+                if rel["evidence"][0].get("unit_id") in excluded:
                     continue
                 kept = all_relationships.setdefault(rel["id"], rel)
                 if kept is not rel:
@@ -123,6 +124,9 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
                     else:
                         kept["evidence"] += rel["evidence"]
                     kept["sources"] = sorted(set(kept["sources"]) | set(rel["sources"]))
+    diagram_records, diagram_conflicts = merge_diagrams(app["name"], ledgers, entities, all_relationships,
+                                                         {e["id"]: e["name"] for e in entities.values()})
+    ordered = sorted(entities.values(), key=lambda e: (e["type"], e["name"].casefold(), e["id"]))
     rejected = [r for doc in docs for r in doc.rejected]
     failures = [dict(f, artifact_id=doc.aid) for doc in docs for f in doc.failed_sections]
     for doc in docs:
@@ -133,7 +137,7 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
                                 "no_entities_extracted" if modeled else "parsed")
     for number, entity in enumerate(ordered):
         entity.pop("_name_unit", None)
-    conflict_rows = find_conflicts(entities, index)
+    conflict_rows = find_conflicts(entities, index) + diagram_conflicts
     gap_rows = find_gaps(entities, index)
     sources = [{"artifact_id": i["artifact_id"], "filename": i["filename"], "logical_name": i["logical_name"],
                 "revision": i["revision"], "role": i["role"], "status": file_status.get(i["artifact_id"], "parsed")}
@@ -166,7 +170,7 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         review_reasons.append("composed names")
     status = "partial" if problems else "needs_review" if review_reasons else "complete"
     results = {"entities": ordered, "relationships": rel_rows, "conflicts": conflict_rows + suggestion_rows, "gaps": gap_rows,
-              "diagrams": [], "rejected": [dict(r, id=f"x{n}") for n, r in enumerate(rejected)]}
+              "diagrams": diagram_records, "rejected": [dict(r, id=f"x{n}") for n, r in enumerate(rejected)]}
     meta = {"as_of": as_of.isoformat(), "usage": gateway.usage.snapshot(), "coverage": coverages, "sources": sources,
             "source_authority": {"records": authority_records, "excluded": dropped},
             "problems": problems, "review_reasons": review_reasons, "pipeline_status": status}

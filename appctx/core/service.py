@@ -47,8 +47,8 @@ def index_for(store, sources):
 
 
 def entity_signature(entity):
-    points = [p for items in entity["claims"].values() for c in items for p in c["evidence"]]
-    return verify.fingerprint(points) + ":" + str(sorted((f, [str(c["value"]) for c in cs]) for f, cs in entity["claims"].items()))
+    return str(sorted((f, sorted((str(c["value"]), verify.fingerprint(c["evidence"])) for c in cs))
+                      for f, cs in entity["claims"].items() if f != "name"))
 
 
 def diff(old, new):
@@ -71,7 +71,7 @@ def finalise(store, app, results, meta, mode, reviews):
 
 
 def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of=None, max_calls=200,
-        max_input_tokens=2_000_000, store_prompts=False, log=print, fixtures=None):
+        max_input_tokens=2_000_000, store_prompts=False, log=print, fixtures=None, run_id_holder=None):
     """Execute one run. Returns (run_id, export). A failure is recorded on the run, never swallowed."""
     app = store.application(app_name, create=False)
     if app is None:
@@ -79,6 +79,8 @@ def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of
     previous = store.latest_run(app["id"])
     run_id = "run_" + secrets.token_hex(5)
     store.create_run(run_id, app["id"], mode)
+    if run_id_holder is not None:
+        run_id_holder["run_id"] = run_id
     try:
         provider = make_provider(mode, data_dir=data_dir, root=root, fixtures=fixtures, consent=consent,
                                  store_prompts=store_prompts)
@@ -112,3 +114,25 @@ def current_export(store, app_name, run_id=None):
     results = store.load_results(row["id"])
     doc = finalise(store, app, results, row["meta"], row["mode"], store.reviews(app["id"]))
     return doc
+
+
+def estimate(store, app_name):
+    """A rough size of a live run before it starts: calls and input tokens (characters / 4)."""
+    from ..extract.sections import build_sections
+    app = store.application(app_name, create=False)
+    calls = tokens = 0
+    rows = []
+    for item in store.latest_artifacts(app["id"]):
+        if item["role"] != "document":
+            continue
+        ledger = store.ledger(item["artifact_id"])
+        parts = build_sections(ledger)
+        chars = sum(len(s.text) for s in parts)
+        file_calls = 2 * len(parts) + 1
+        file_tokens = int(chars / 4 * 2.3) + 900 * file_calls    # text is sent in passes 1 and 2, plus instructions
+        rows.append({"filename": item["filename"], "sections": len(parts), "calls": file_calls, "input_tokens": file_tokens})
+        calls += file_calls
+        tokens += file_tokens
+    calls += 1                                                 # one feature-grouping call
+    return {"calls": calls, "input_tokens": tokens + 1500, "files": rows,
+            "note": "estimate only: characters / 4, instructions included; replies are extra"}

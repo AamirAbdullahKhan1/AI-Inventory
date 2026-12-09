@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Application Context</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Application Context</h1>
+  <p class="sub">Facts from your design documents, each with the exact words they came from. Everything is unreviewed until a person decides.</p>
+</header>
+<main>
+  <section id="setup" class="card" aria-labelledby="setup-h">
+    <h2 id="setup-h">1. Application and files</h2>
+    <div class="row">
+      <label>Application name <input id="app-name" type="text" autocomplete="off" maxlength="80"></label>
+      <label>Open an existing one <select id="app-list"><option value="">(choose)</option></select></label>
+    </div>
+    <div class="row">
+      <label>Documents (.docx .pdf .md .txt .mmd .drawio .xml .png .jpg .svg)
+        <input id="files" type="file" multiple accept=".docx,.pdf,.md,.txt,.mmd,.drawio,.xml,.png,.jpg,.jpeg,.svg"></label>
+      <button id="upload" type="button">Upload files</button>
+    </div>
+    <ul id="file-list" class="plain"></ul>
+    <h2>2. Mode</h2>
+    <div class="row">
+      <label><input type="radio" name="mode" value="fake" checked> Offline demo (scripted replies, no network)</label>
+      <label><input type="radio" name="mode" value="replay"> Replay (cached answers only)</label>
+      <label><input type="radio" name="mode" value="live"> Live model</label>
+      <label><input type="radio" name="mode" value="off"> No model (parse only)</label>
+    </div>
+    <div id="live-box" class="warn" hidden>
+      <p id="estimate"></p>
+      <label><input id="consent" type="checkbox"> I consent to sending these documents to the configured model service.</label>
+    </div>
+    <label class="inline"><input id="store-prompts" type="checkbox"> Keep full prompts in the local cache (off: only responses are kept)</label>
+    <div class="row"><button id="process" type="button" class="primary">3. Process</button><span id="run-status" role="status"></span></div>
+    <pre id="log" class="log" hidden></pre>
+  </section>
+
+  <section id="results" class="card" hidden>
+    <div class="row between">
+      <h2>Results</h2>
+      <div>
+        <a id="download" class="button" href="#">Download JSON</a>
+        <button id="delete-app" type="button" class="danger">Delete application</button>
+      </div>
+    </div>
+    <div role="tablist" id="tabs" aria-label="Result sections"></div>
+    <div id="panel" role="tabpanel" tabindex="0"></div>
+  </section>
+</main>
+<script src="/static/vendor/mermaid.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
