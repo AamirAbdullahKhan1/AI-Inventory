@@ -1,0 +1,7 @@
+* text=auto eol=lf
+# Fixture bytes define artifact IDs; Git must never rewrite them.
+fixtures/** -text
+*.docx binary
+*.pdf binary
+*.png binary
+*.jpg binary
