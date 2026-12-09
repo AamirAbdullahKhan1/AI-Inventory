@@ -143,9 +143,19 @@ class Usage:
         self.lock = Lock()
         self.values = {"calls": 0, "live_calls": 0, "cached_calls": 0, "fake_calls": 0, "prompt_tokens": 0,
                        "completion_tokens": 0, "cached_tokens": 0}
+        self.by_artifact = {}
 
-    def add(self, result):
+    def add(self, result, artifact_id=None, seconds=0.0):
         with self.lock:
+            # per document: the tokens each answer cost when it was made (a cached answer keeps its original usage),
+            # so a replay reports the same efficiency as the live run that produced the answers
+            row = self.by_artifact.setdefault(artifact_id or "", {"calls": 0, "input_tokens": 0, "output_tokens": 0,
+                                                                 "cached_input_tokens": 0, "model_seconds": 0.0})
+            row["calls"] += 1
+            row["input_tokens"] += result.usage.get("prompt_tokens", 0)
+            row["output_tokens"] += result.usage.get("completion_tokens", 0)
+            row["cached_input_tokens"] += result.usage.get("cached_tokens", 0)
+            row["model_seconds"] += seconds
             self.values["calls"] += 1
             kind = {"live": "live_calls", "cache": "cached_calls", "fake": "fake_calls"}[result.source]
             self.values[kind] += 1
@@ -290,10 +300,11 @@ class Gateway:
     def one(self, request):
         if monotonic() > self.deadline:
             raise BudgetExceeded("the run deadline passed")
+        started = monotonic()
         result = self.provider.complete(request)
         if result.source == "live":
             self.budget.record(result.usage)
-        self.usage.add(result)
+        self.usage.add(result, request.artifact_id, monotonic() - started)
         return result
 
     def run_many(self, requests):

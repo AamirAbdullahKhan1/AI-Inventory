@@ -1,5 +1,6 @@
 """One run: read the latest revision of each file, extract, resolve, check, store."""
 from datetime import date
+from time import monotonic
 import traceback
 
 from ..extract import features, passes, relations, sections as sectioning, verify
@@ -78,6 +79,7 @@ def coverage_for(doc, ledger, entities, relationship_unreviewed, sent_failed):
 
 def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concurrency=4, log=lambda m: None, on_gateway=None):
     as_of = as_of or date.today()
+    started = monotonic()
     gateway = Gateway(provider, budget=budget, concurrency=concurrency)
     if on_gateway:
         on_gateway(gateway)
@@ -183,7 +185,25 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     status = "partial" if problems else "needs_review" if review_reasons else "complete"
     results = {"entities": ordered, "relationships": rel_rows, "conflicts": conflict_rows + suggestion_rows, "gaps": gap_rows,
               "diagrams": diagram_records, "rejected": [dict(r, id=f"x{n}") for n, r in enumerate(rejected)]}
-    meta = {"as_of": as_of.isoformat(), "usage": gateway.usage.snapshot(), "coverage": coverages, "sources": sources,
+    meta = {"as_of": as_of.isoformat(), "usage": gateway.usage.snapshot(),
+            "efficiency": efficiency(gateway.usage, ledgers, monotonic() - started), "coverage": coverages, "sources": sources,
             "source_authority": {"records": authority_records, "excluded": dropped},
             "problems": problems, "review_reasons": review_reasons, "pipeline_status": status}
     return results, meta
+
+
+def efficiency(usage, ledgers, seconds):
+    """Calls, tokens, output-to-input ratio, time and tokens per 1,000 document characters, per run and per document.
+    Tokens are those each answer cost when the model produced it, so live and replay runs of the same answers agree."""
+    def block(calls, tin, tout, cached, chars):
+        return {"calls": calls, "input_tokens": tin, "output_tokens": tout, "cached_input_tokens": cached,
+                "output_to_input": round(tout / tin, 3) if tin else None,
+                "tokens_per_1k_chars": round((tin + tout) * 1000 / chars, 1) if chars else None, "characters": chars}
+    names = {l["artifact"]["artifact_id"]: l["artifact"]["filename"] for l in ledgers if l}
+    chars = {l["artifact"]["artifact_id"]: sum(len(u.get("text", "")) for u in l["units"]) for l in ledgers if l}
+    rows = []
+    for aid, row in sorted(usage.by_artifact.items(), key=lambda kv: names.get(kv[0], "~" + kv[0])):
+        item = block(row["calls"], row["input_tokens"], row["output_tokens"], row["cached_input_tokens"], chars.get(aid, 0))
+        rows.append({"file": names.get(aid, "(whole application)"), **item, "model_seconds": round(row["model_seconds"], 1)})
+    total = [sum(r[k] for r in usage.by_artifact.values()) for k in ("calls", "input_tokens", "output_tokens", "cached_input_tokens")]
+    return {**block(*total, sum(chars.values())), "seconds": round(seconds, 1), "documents": rows}

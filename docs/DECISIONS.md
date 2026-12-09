@@ -23,6 +23,15 @@ only with `serve --dev`; review controls only when the Review mode switch is on,
 labels (Stated in documents / Inferred (rule shown) / Not stated, passages, facts) with one legend behind "?"; run progress by stage
 from run events (stage events added; they are not in the export). Replay output and eval unchanged.
 
+**Accuracy and efficiency round (replaces use case 1 step 2; plan `FORK-PROMPT-ACCURACY-ROUND.md`).**
+Slice 0 done: `eval` reads the optional key fields `aliases`, `also_acceptable` (strict and lenient precision),
+`forbidden_relationships`, `not_conflicts`, `not_actors`; metrics compare operator, value and unit only; totals and requirement-field
+accuracy are reported. Every run carries an `efficiency` block (calls, input and output tokens, ratio, seconds, tokens per 1,000
+characters, per document); tokens are those each answer cost when produced, so a replay reports the live figures.
+Baselines (from the existing live answers): Case 1 recall 0.957, precision 0.68, 18 calls, 29,859 in / 24,630 out (ratio 0.83),
+916 s; Case 2 recall 0.947, precision 0.70, 17 calls, 25,235 in / 20,252 out (ratio 0.80), 926 s. Cases 3 and 4 baselines: pending
+the user's approval of live runs.
+
 **Next:** M6 (taxonomy, admission rules, one entity one type, the ten-section `report` view). Case 2 runs live only when the user says so.
 
 **Known problems:**

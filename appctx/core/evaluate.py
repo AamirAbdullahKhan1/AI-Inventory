@@ -1,4 +1,15 @@
-"""eval: compare an export to the hand-written answer key and report precision, recall, misses and extras."""
+"""eval: compare an export to the hand-written answer key and report precision, recall, misses and extras.
+
+Optional key fields (newer keys):
+- `aliases` on an expected entity: a found name equal to an alias counts as that entity, everywhere names are compared.
+- `also_acceptable`: items that are true but not required. Strict precision counts them as extras; lenient precision ignores them.
+  Accepted shapes: {section: [item, ...]} or [{"section"|"type": ..., ...item}, ...]. An item is a name, or an object with
+  name / text_contains / authored_id / (from, relation, to) / (entity, field).
+- `forbidden_relationships`: [{from, relation?, to}]: a found one is an error.
+- `not_conflicts`: [{entity, field?}]: a found conflict matching one is an error.
+- `not_actors`: [name, ...] or [{name}]: a found actor with one of these names is an error.
+Metric keys are compared on `operator`, `value` and `unit` only, and only on the keys present.
+"""
 import json
 from pathlib import Path
 
@@ -7,6 +18,9 @@ from .context import SECTION_ORDER
 from .vocab import SECTION_OF
 
 TYPE_SECTIONS = ("component", "data_store", "integration", "ai_component", "actor", "data_entity", "feature", "workflow")
+REPORT_SECTIONS = TYPE_SECTIONS + ("requirements", "acceptance_criteria", "business_rules", "relationships", "conflicts", "gaps",
+                                   "ai_fields_stated")
+METRIC_KEYS = ("operator", "value", "unit")
 
 
 def n(text):
@@ -18,12 +32,30 @@ def text_of(entity):
     return claims[0]["value"] if claims else entity["name"]
 
 
-def prf(expected, actual):
+def section_key(name):
+    """'components', 'component', 'requirement', 'business_rule' ... -> the report's section name."""
+    key = str(name or "").strip().casefold().replace(" ", "_").replace("-", "_")
+    for section in REPORT_SECTIONS:
+        if key in (section, section.rstrip("s"), section + "s", section[:-1] if section.endswith("s") else section):
+            return section
+    if key in ("ai_field", "ai_fields", "ai_field_stated"):
+        return "ai_fields_stated"
+    if key in ("relationship", "relation", "relations"):
+        return "relationships"
+    return key
+
+
+def prf(expected, actual, acceptable=frozenset()):
     hit = expected & actual
+    extra = actual - expected
+    tolerated = {a for a in extra if a in acceptable}
+    lenient_found = len(actual) - len(tolerated)
     return {"expected": len(expected), "found": len(actual), "correct": len(hit),
             "precision": round(len(hit) / len(actual), 2) if actual else 1.0,
+            "lenient_precision": round(len(hit) / lenient_found, 2) if lenient_found else 1.0,
             "recall": round(len(hit) / len(expected), 2) if expected else 1.0,
-            "missed": sorted(map(str, expected - actual)), "extra": sorted(map(str, actual - expected))}
+            "missed": sorted(map(str, expected - actual)), "extra": sorted(map(str, extra - tolerated)),
+            "acceptable_extra": sorted(map(str, tolerated))}
 
 
 def find_requirement(doc, key):
@@ -40,62 +72,188 @@ def claim_value(entity, field):
     return claims[0]["value"] if claims and claims[0]["status"] != "missing" else None
 
 
+def _number(text):
+    try:
+        return float(str(text).replace(",", "").strip())
+    except ValueError:
+        return None
+
+
+def metric_equal(want, got):
+    """Compare operator, value and unit, only those present in the key."""
+    for k in METRIC_KEYS:
+        if k not in want:
+            continue
+        a, b = want[k], (got or {}).get(k)
+        if k == "value" and _number(a) is not None and _number(b) is not None:
+            if abs(_number(a) - _number(b)) > 1e-9:
+                return False
+        elif str(a if a is not None else "").strip().casefold() != str(b if b is not None else "").strip().casefold():
+            return False
+    return True
+
+
+class Names:
+    """Expected names and their aliases; every found name is mapped to its canonical expected name when it matches one."""
+    def __init__(self, expected):
+        self.alias = {}
+        for e in expected.get("entities", []):
+            for alias in e.get("aliases") or []:
+                self.alias.setdefault(n(alias), n(e["name"]))
+
+    def __call__(self, name):
+        key = n(name)
+        return self.alias.get(key, key)
+
+
+def _acceptable(expected, canon):
+    """Section -> predicate over a found label (and the found entity's text, for requirement-like sections)."""
+    raw = expected.get("also_acceptable") or {}
+    items = []
+    if isinstance(raw, dict):
+        for section, values in raw.items():
+            for value in values or []:
+                items.append((section_key(section), value))
+    elif isinstance(raw, list):
+        for value in raw:
+            if isinstance(value, dict) and (value.get("section") or value.get("type")):
+                items.append((section_key(value.get("section") or value.get("type")), value))
+    unknown = 0
+    labels, texts = {}, {}
+    for section, value in items:
+        bucket = labels.setdefault(section, set())
+        if isinstance(value, str):
+            if section in ("requirements", "business_rules"):
+                texts.setdefault(section, []).append(value.casefold())
+            else:
+                bucket.add(canon(value))
+        elif isinstance(value, dict):
+            if "from" in value and "to" in value:
+                bucket.add((canon(value["from"]), value.get("relation"), canon(value["to"])))
+            elif "entity" in value:
+                bucket.add((canon(value["entity"]), value.get("field")))
+            elif value.get("authored_id") or value.get("text_contains"):
+                texts.setdefault(section, []).append(value)
+            elif value.get("name"):
+                bucket.add(canon(value["name"]))
+            else:
+                unknown += 1
+        else:
+            unknown += 1
+    if isinstance(raw, list):
+        unknown += sum(1 for v in raw if not (isinstance(v, dict) and (v.get("section") or v.get("type"))))
+    return labels, texts, unknown
+
+
+def _text_match(key, entity):
+    if isinstance(key, str):
+        return key in text_of(entity).casefold()
+    if key.get("authored_id") and entity.get("authored_id") == key["authored_id"]:
+        return True
+    return bool(key.get("text_contains")) and key["text_contains"].casefold() in text_of(entity).casefold()
+
+
+def _relation_label(labels, found):
+    """A relationship key without a relation accepts any relation between the two names."""
+    if found in labels:
+        return True
+    return (found[0], None, found[2]) in labels
+
+
 def run_eval(doc, expected):
     report = {}
+    canon = Names(expected)
+    ok_labels, ok_texts, unknown_shapes = _acceptable(expected, canon)
     names = {}
-    for entity_type in TYPE_SECTIONS:
-        want = {n(e["name"]) for e in expected["entities"] if e["type"] == entity_type}
-        have = {n(e["name"]) for e in doc[SECTION_OF[entity_type]]}
-        report[entity_type] = prf(want, have)
     for name in SECTION_ORDER:
         for entity in doc[name]:
             names[entity["id"]] = entity["name"]
+    for entity_type in TYPE_SECTIONS:
+        want = {n(e["name"]) for e in expected["entities"] if e["type"] == entity_type}
+        have = {canon(e["name"]) for e in doc[SECTION_OF[entity_type]]}
+        report[entity_type] = prf(want, have, ok_labels.get(entity_type, set()))
     # requirements
     want_keys = expected["requirements"]
-    found, wrong = set(), []
-    for number, key in enumerate(want_keys):
+    wrong, fields = [], {"modality": [0, 0], "polarity": [0, 0], "kind": [0, 0], "metric": [0, 0]}
+    for key in want_keys:
         entity = find_requirement(doc, key)
         label = key.get("authored_id") or key.get("text_contains")
         if entity is None:
             continue
-        found.add(label)
         for field in ("modality", "polarity", "kind"):
-            if field in key and key[field] is not None and claim_value(entity, field) != key[field]:
-                wrong.append(f"{label}.{field}: expected {key[field]}, got {claim_value(entity, field)}")
-        if key.get("modality") is None and "modality" in key and claim_value(entity, "modality") is not None:
-            wrong.append(f"{label}.modality: expected none, got {claim_value(entity, 'modality')}")
+            if field in key:
+                fields[field][1] += 1
+                good = claim_value(entity, field) == key[field]
+                fields[field][0] += good
+                if not good:
+                    wrong.append(f"{label}.{field}: expected {key[field] if key[field] is not None else 'none'}, got {claim_value(entity, field)}")
         if "metric" in key:
+            fields["metric"][1] += 1
             got = claim_value(entity, "metric") or {}
-            if any(str(got.get(k)) != str(v) for k, v in key["metric"].items()):
-                wrong.append(f"{label}.metric: expected {key['metric']}, got {got}")
+            good = metric_equal(key["metric"], got)
+            fields["metric"][0] += good
+            if not good:
+                wrong.append(f"{label}.metric: expected {({k: v for k, v in key['metric'].items() if k in METRIC_KEYS})}, "
+                             f"got {({k: v for k, v in got.items() if k in METRIC_KEYS})}")
     expected_labels = {k.get("authored_id") or k.get("text_contains") for k in want_keys}
-    actual_labels = set()
+    actual_labels, acceptable = set(), set()
     for entity in doc["requirements"]:
         match = next((k for k in want_keys if (k.get("authored_id") and k["authored_id"] == entity["authored_id"]) or
                       (k.get("text_contains") and k["text_contains"].casefold() in text_of(entity).casefold())), None)
-        actual_labels.add((match.get("authored_id") or match.get("text_contains")) if match else f"EXTRA:{entity['authored_id'] or text_of(entity)[:40]}")
-    report["requirements"] = prf(expected_labels, actual_labels)
+        label = (match.get("authored_id") or match.get("text_contains")) if match else f"EXTRA:{entity['authored_id'] or text_of(entity)[:40]}"
+        actual_labels.add(label)
+        if not match and any(_text_match(k, entity) for k in ok_texts.get("requirements", [])):
+            acceptable.add(label)
+    report["requirements"] = prf(expected_labels, actual_labels, acceptable)
     report["requirements"]["wrong_values"] = wrong
+    report["requirement_fields"] = {f: {"correct": c, "keyed": k, "share": round(c / k, 2) if k else None} for f, (c, k) in fields.items()}
     criteria = {c["authored_id"] for r in doc["requirements"] for c in r.get("acceptance_criteria", [])}
-    report["acceptance_criteria"] = prf(set(expected["acceptance_criteria"]), criteria)
-    rules = {k["text_contains"] for k in expected["business_rules"] for e in doc["business_rules"]
-             if k["text_contains"].casefold() in text_of(e).casefold()}
-    report["business_rules"] = prf({k["text_contains"] for k in expected["business_rules"]}, rules)
+    report["acceptance_criteria"] = prf(set(expected["acceptance_criteria"]), criteria, ok_labels.get("acceptance_criteria", set()))
+    rule_keys = [k["text_contains"] for k in expected["business_rules"]]
+    found_rules, acceptable = set(), set()
+    for entity in doc["business_rules"]:
+        match = next((k for k in rule_keys if k.casefold() in text_of(entity).casefold()), None)
+        label = match or f"EXTRA:{text_of(entity)[:40]}"
+        found_rules.add(label)
+        if not match and any(_text_match(k, entity) for k in ok_texts.get("business_rules", [])):
+            acceptable.add(label)
+    report["business_rules"] = prf(set(rule_keys), found_rules, acceptable)
     # relationships
-    want = {(n(r["from"]), r["relation"], n(r["to"])) for r in expected["relationships"]}
-    have = {(n(names.get(r["from"], "?")), r["relation"], n(names.get(r["to"], "?"))) for r in doc["relationships"] if r["status"] == "stated"}
-    report["relationships"] = prf(want, have)
+    want = {(canon(r["from"]), r["relation"], canon(r["to"])) for r in expected["relationships"]}
+    stated = [r for r in doc["relationships"] if r["status"] == "stated"]
+    have = {(canon(names.get(r["from"], "?")), r["relation"], canon(names.get(r["to"], "?"))) for r in stated}
+    rel_ok = ok_labels.get("relationships", set())
+    report["relationships"] = prf(want, have, {h for h in have if _relation_label(rel_ok, h)})
     # conflicts and gaps
-    report["conflicts"] = prf({(n(c["entity"]), c["field"]) for c in expected["conflicts"]},
-                              {(n(c["entity_name"]), c["field"]) for c in doc["conflicts"]})
-    report["gaps"] = prf({(n(g["entity"]), g["field"]) for g in expected["gaps"]},
-                         {(n(g["entity_name"]), g["field"]) for g in doc["gaps"]})
+    conflict_have = {(canon(c["entity_name"]), c["field"]) for c in doc["conflicts"]}
+    report["conflicts"] = prf({(canon(c["entity"]), c["field"]) for c in expected["conflicts"]}, conflict_have,
+                              ok_labels.get("conflicts", set()))
+    report["gaps"] = prf({(canon(g["entity"]), g["field"]) for g in expected["gaps"]},
+                         {(canon(g["entity_name"]), g["field"]) for g in doc["gaps"]}, ok_labels.get("gaps", set()))
     # AI fields
-    want = {(n(f["entity"]), f["field"]) for f in expected["ai_fields_stated"]}
-    have = {(n(e["name"]), field) for e in doc["ai_components"] for field, cs in e["claims"].items()
+    want = {(canon(f["entity"]), f["field"]) for f in expected["ai_fields_stated"]}
+    have = {(canon(e["name"]), field) for e in doc["ai_components"] for field, cs in e["claims"].items()
             if any(c["status"] in ("stated", "inferred") for c in cs)}
     have = {h for h in have if h[1] in {w[1] for w in want}}
-    report["ai_fields_stated"] = prf(want, have)
+    report["ai_fields_stated"] = prf(want, have, ok_labels.get("ai_fields_stated", set()))
+    # errors the key forbids
+    errors = []
+    for r in expected.get("forbidden_relationships") or []:
+        a, rel, b = canon(r["from"]), r.get("relation"), canon(r["to"])
+        for f in have_rel_all(doc, names, canon):
+            if f[0] == a and f[2] == b and (rel is None or f[1] == rel):
+                errors.append(f"forbidden relationship found: {f}")
+    for c in expected.get("not_conflicts") or []:
+        entity, field = canon(c["entity"]), c.get("field")
+        for found in conflict_have:
+            if found[0] == entity and (field is None or found[1] == field):
+                errors.append(f"not-a-conflict raised: {found}")
+    banned = {canon(a if isinstance(a, str) else a.get("name", "")) for a in expected.get("not_actors") or []}
+    for e in doc["actors"]:
+        if canon(e["name"]) in banned:
+            errors.append(f"not-an-actor listed as actor: {canon(e['name'])}")
+    report["key_errors"] = errors
+    report["key_notes"] = [f"{unknown_shapes} also_acceptable item(s) in a shape eval does not read"] if unknown_shapes else []
     # other checks
     checks = {}
     excluded_text = " ".join(x["quote"] for x in doc["source_authority"]["excluded"]).casefold()
@@ -104,9 +262,9 @@ def run_eval(doc, expected):
     by_name = {}
     for section in TYPE_SECTIONS:
         for e in doc[SECTION_OF[section]]:
-            by_name[n(e["name"])] = e["id"]
+            by_name.setdefault(canon(e["name"]), e["id"])
     for a, b in expected["kept_apart"]:
-        checks[f"kept apart: {a} / {b}"] = n(a) in by_name and n(b) in by_name and by_name[n(a)] != by_name[n(b)]
+        checks[f"kept apart: {a} / {b}"] = canon(a) in by_name and canon(b) in by_name and by_name[canon(a)] != by_name[canon(b)]
     checks["AI absence recorded"] = all(any(k["text_contains"].casefold() in text_of(e).casefold() for e in doc["ai_absences"])
                                         for k in expected["ai_absences"])
     checks["open decision recorded"] = all(any(k["text_contains"].casefold() in text_of(e).casefold() for e in doc["open_decisions"])
@@ -123,7 +281,26 @@ def run_eval(doc, expected):
         handled[bad["id"]] = ok
     report["bad_proposals_handled"] = handled
     report["checks"] = checks
+    report["totals"] = totals(report)
+    report["efficiency"] = (doc.get("run") or {}).get("efficiency")
     return report
+
+
+def have_rel_all(doc, names, canon):
+    """Every relationship the export shows as a fact or as unverified (a forbidden one is an error either way)."""
+    return {(canon(names.get(r["from"], "?")), r["relation"], canon(names.get(r["to"], "?")))
+            for r in doc["relationships"] if r["status"] in ("stated", "inferred", "unverified")}
+
+
+def totals(report):
+    sections = [report[s] for s in REPORT_SECTIONS if s in report]
+    exp = sum(s["expected"] for s in sections)
+    found = sum(s["found"] for s in sections)
+    hit = sum(s["correct"] for s in sections)
+    ok = sum(len(s["acceptable_extra"]) for s in sections)
+    return {"expected": exp, "found": found, "correct": hit, "recall": round(hit / exp, 3) if exp else 1.0,
+            "precision": round(hit / found, 3) if found else 1.0,
+            "lenient_precision": round(hit / (found - ok), 3) if found - ok else 1.0}
 
 
 def _matches(proposal, key, wanted):
@@ -147,19 +324,33 @@ def _rel_matches(rel, names, key, wanted):
 
 
 def format_report(report):
-    lines = [f"{'section':<24}{'expected':>9}{'found':>7}{'correct':>8}{'precision':>10}{'recall':>8}"]
-    for name, item in report.items():
-        if isinstance(item, dict) and "precision" in item:
-            lines.append(f"{name:<24}{item['expected']:>9}{item['found']:>7}{item['correct']:>8}{item['precision']:>10}{item['recall']:>8}")
+    lines = [f"{'section':<24}{'expected':>9}{'found':>7}{'correct':>8}{'precision':>10}{'lenient':>8}{'recall':>8}"]
+    for name in REPORT_SECTIONS:
+        item = report.get(name)
+        if item:
+            lines.append(f"{name:<24}{item['expected']:>9}{item['found']:>7}{item['correct']:>8}{item['precision']:>10}"
+                         f"{item['lenient_precision']:>8}{item['recall']:>8}")
+    t = report["totals"]
+    lines.append(f"{'TOTAL':<24}{t['expected']:>9}{t['found']:>7}{t['correct']:>8}{t['precision']:>10}{t['lenient_precision']:>8}{t['recall']:>8}")
     lines.append("")
-    for name, item in report.items():
-        if isinstance(item, dict) and "precision" in item:
-            if item["missed"]:
-                lines.append(f"MISSED {name}: {item['missed']}")
-            if item["extra"]:
-                lines.append(f"EXTRA  {name}: {item['extra']}")
-            for wrong in item.get("wrong_values", []):
-                lines.append(f"WRONG  {name}: {wrong}")
+    lines.append("Requirement fields: " + ", ".join(f"{f} {v['correct']}/{v['keyed']}" for f, v in report["requirement_fields"].items() if v["keyed"]))
+    lines.append("")
+    for name in REPORT_SECTIONS:
+        item = report.get(name)
+        if not item:
+            continue
+        if item["missed"]:
+            lines.append(f"MISSED {name}: {item['missed']}")
+        if item["extra"]:
+            lines.append(f"EXTRA  {name}: {item['extra']}")
+        if item["acceptable_extra"]:
+            lines.append(f"OK-EXTRA {name}: {item['acceptable_extra']}")
+        for wrong in item.get("wrong_values", []):
+            lines.append(f"WRONG  {name}: {wrong}")
+    for error in report["key_errors"]:
+        lines.append(f"ERROR  {error}")
+    for note in report["key_notes"]:
+        lines.append(f"NOTE   {note}")
     lines.append("")
     lines.append("Deliberate bad proposals:")
     for key, ok in report["bad_proposals_handled"].items():
@@ -167,6 +358,15 @@ def format_report(report):
     lines.append("Other checks:")
     for key, ok in report["checks"].items():
         lines.append(f"  [{'ok' if ok else 'FAIL'}] {key}")
+    eff = report.get("efficiency")
+    if eff:
+        lines.append("")
+        lines.append(f"Efficiency: {eff['calls']} calls, input {eff['input_tokens']:,}, output {eff['output_tokens']:,} "
+                     f"(output/input {eff['output_to_input']}), cached input {eff['cached_input_tokens']:,}, "
+                     f"{eff['tokens_per_1k_chars']} tokens per 1,000 characters, {eff['seconds']} s")
+        for d in eff["documents"]:
+            lines.append(f"  {d['file']:<34} calls {d['calls']:>3}  in {d['input_tokens']:>7,}  out {d['output_tokens']:>7,}  "
+                         f"ratio {d['output_to_input']}  per 1k chars {d['tokens_per_1k_chars']}  model s {d['model_seconds']}")
     return "\n".join(lines)
 
 

@@ -95,7 +95,7 @@ def build(results, meta, reviews, app, *, mode):
     for entity in entities.values():
         states[entity["review"]["state"]] = states.get(entity["review"]["state"], 0) + 1
     doc = {"schema_version": SCHEMA_VERSION, "application": {"id": app["id"], "name": app["name"]},
-           "run": {"mode": mode, "as_of": meta["as_of"], "status": meta["pipeline_status"], "usage": meta["usage"],
+           "run": {"mode": mode, "as_of": meta["as_of"], "status": meta["pipeline_status"], "usage": meta["usage"], "efficiency": meta.get("efficiency"),
                    "problems": meta["problems"], "review_reasons": meta["review_reasons"], "selfcheck": None,
                    "diff": meta.get("diff"), "limits": meta.get("limits"), "cost": meta.get("cost"),
                    "phase": meta.get("phase"), "phase_check": meta.get("phase_check")},

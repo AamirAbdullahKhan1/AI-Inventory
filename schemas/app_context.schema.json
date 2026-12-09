@@ -92,6 +92,9 @@
         "usage": {
           "type": "object"
         },
+        "efficiency": {
+          "type": ["object", "null"]
+        },
         "problems": {
           "type": "array",
           "items": {
