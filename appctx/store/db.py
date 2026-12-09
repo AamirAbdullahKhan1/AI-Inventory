@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY AUTOINCREMENT, applica
 CREATE TABLE IF NOT EXISTS usage_ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, run_id TEXT NOT NULL, application TEXT NOT NULL,
   mode TEXT NOT NULL, calls INTEGER NOT NULL, input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, cached_tokens INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS app_settings(application_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(application_id, key));
+CREATE TABLE IF NOT EXISTS doc_types(application_id TEXT NOT NULL, artifact_id TEXT NOT NULL, detected TEXT NOT NULL, chosen TEXT,
+  chosen_by TEXT, at TEXT, PRIMARY KEY(application_id, artifact_id));
 CREATE INDEX IF NOT EXISTS idx_reviews ON reviews(application_id, target_kind, target_id);
 """
 
@@ -265,6 +268,35 @@ class Store:
                              "WHERE mode='live' AND at>=?", (self.session_start(),)).fetchone()
         return {"calls": row[0], "input_tokens": row[1], "output_tokens": row[2], "since": self.session_start()}
 
+    # phase and document types -------------------------------------------------------------------------------
+    def app_setting(self, app_id, key, default=None):
+        with self.read() as db:
+            row = db.execute("SELECT value FROM app_settings WHERE application_id=? AND key=?", (app_id, key)).fetchone()
+        return json.loads(row[0]) if row else default
+
+    def set_app_setting(self, app_id, key, value):
+        with self.write() as db:
+            db.execute("INSERT OR REPLACE INTO app_settings VALUES(?,?,?)", (app_id, key, json.dumps(value)))
+
+    def set_detected_type(self, app_id, artifact_id, detection):
+        """Keeps a user's choice; replaces only the detection."""
+        with self.write() as db:
+            db.execute("INSERT INTO doc_types(application_id, artifact_id, detected) VALUES(?,?,?) "
+                       "ON CONFLICT(application_id, artifact_id) DO UPDATE SET detected=excluded.detected",
+                       (app_id, artifact_id, json.dumps(detection)))
+
+    def choose_type(self, app_id, artifact_id, doc_type, also_covers, who):
+        with self.write() as db:
+            found = db.execute("UPDATE doc_types SET chosen=?, chosen_by=?, at=? WHERE application_id=? AND artifact_id=?",
+                               (json.dumps({"doc_type": doc_type, "also_covers": also_covers}), who, now(), app_id, artifact_id)).rowcount
+        return bool(found)
+
+    def doc_types(self, app_id):
+        with self.read() as db:
+            rows = db.execute("SELECT * FROM doc_types WHERE application_id=?", (app_id,)).fetchall()
+        return {r["artifact_id"]: {"detected": json.loads(r["detected"]), "chosen": json.loads(r["chosen"]) if r["chosen"] else None,
+                                   "chosen_by": r["chosen_by"], "at": r["at"]} for r in rows}
+
     # deletion -----------------------------------------------------------------------------------------------
     def delete_run(self, run_id):
         with self.write() as db:
@@ -289,5 +321,7 @@ class Store:
             db.execute("DELETE FROM artifacts WHERE application_id=?", (app_id,))
             db.execute("DELETE FROM revisions WHERE application_id=?", (app_id,))
             db.execute("DELETE FROM reviews WHERE application_id=?", (app_id,))
+            db.execute("DELETE FROM app_settings WHERE application_id=?", (app_id,))
+            db.execute("DELETE FROM doc_types WHERE application_id=?", (app_id,))
             db.execute("DELETE FROM applications WHERE id=?", (app_id,))
         return artifact_ids

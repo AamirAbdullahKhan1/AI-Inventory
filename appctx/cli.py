@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 from .core import evaluate, query as queries, service
+from .core.phases import PHASES
 from .model import ModelError
 
 
@@ -30,6 +31,7 @@ def parser():
     limits(run)
     run.add_argument("--store-prompts", action="store_true", help="keep full prompts in the cache (default: response only)")
     run.add_argument("--out", help="also write app-context.json here")
+    run.add_argument("--phase", choices=PHASES, help="design, development or post_development (default: the application's stored phase, else design)")
 
     for name, text in (("export", "write app-context.json"), ("selfcheck", "verify the latest export"),):
         item = sub.add_parser(name, help=text)
@@ -45,7 +47,15 @@ def parser():
     pk.add_argument("--expected", help="answer key in the eval format")
     pk.add_argument("--store-prompts", action="store_true")
     pk.add_argument("--out")
+    pk.add_argument("--phase", choices=PHASES)
     limits(pk)
+
+    ph = sub.add_parser("phase", help="show the phase checklist, detected document types and the coverage preview")
+    ph.add_argument("application")
+    ph.add_argument("--set", choices=PHASES, help="store the application's phase")
+    ph.add_argument("--type", action="append", default=[], metavar="FILE=TYPE[+TYPE]",
+                    help="correct a file's document type, e.g. --type ClaimPilot-NFR.pdf=NFR or --type spec.docx=BRD+FRD")
+    ph.add_argument("--by", default="user", help="who made the correction")
 
     us = sub.add_parser("usage", help="live token usage for the session")
     us.add_argument("--new-session", action="store_true", help="start a new session count (only the user should do this)")
@@ -113,11 +123,33 @@ def summary(doc):
         print(f"  {source['filename']}: {source['status']}")
 
 
+def print_preview(result):
+    print(f"Phase: {result['phase_label']}")
+    print("Files:")
+    for f in result["files"]:
+        also = f" (also {', '.join(f['also_covers'])})" if f["also_covers"] else ""
+        how = "set by " + (f["chosen_by"] or "user") if f["type_source"] == "user" else f"detected, {f['confidence']} confidence"
+        print(f"  {f['filename']}: {f['doc_type']}{also} - {how}")
+        if f["type_source"] != "user":
+            for reason in f["reasons"][:2]:
+                print(f"      {reason['signal']}: {reason['text']}")
+    for title, rows in (("Required", result["required"]), ("Recommended", result["recommended"])):
+        print(f"{title}:")
+        for row in rows:
+            mark = "ok  " if row["present"] else "MISSING" if title == "Required" else "--  "
+            print(f"  {mark} {' or '.join(row['labels'])}: {row['reason']}" + (f" [{', '.join(row['satisfied_by'])}]" if row["present"] else ""))
+    print("Output sections:")
+    for row in result["sections"]:
+        print(f"  {row['label']}: {row['status'].replace('_', ' ')}. {row['message']}")
+    for line in result["warnings"] + result["to_confirm"]:
+        print("WARNING: " + line)
+
+
 def run_and_report(store, args, name):
     _, doc = service.run(store, name, args.mode, data_dir=args.data_dir, consent=args.live_consent,
                          as_of=date.fromisoformat(args.as_of) if args.as_of else None, max_calls=args.max_calls,
                          max_input_tokens=args.max_input_tokens, max_output_tokens=args.max_output_tokens,
-                         store_prompts=args.store_prompts, fixtures=args.fixtures)
+                         store_prompts=args.store_prompts, fixtures=args.fixtures, phase=getattr(args, "phase", None))
     summary(doc)
     return doc
 
@@ -146,6 +178,23 @@ def main(argv=None):
             if args.out:
                 write(args.out, doc)
             return 0 if doc["run"]["status"] != "failed" else 1
+        if args.command == "phase":
+            app = store.application(args.application, create=False)
+            if app is None:
+                print("error: no such application", file=sys.stderr)
+                return 2
+            if args.set:
+                service.set_phase(store, args.application, args.set)
+            files = {f["filename"]: f for f in service.typed_files(store, app)}
+            for item in args.type:
+                name, _, codes = item.partition("=")
+                if name not in files or not codes:
+                    print(f"error: '{item}' must be FILE=TYPE with a file of this application", file=sys.stderr)
+                    return 2
+                first, *rest = codes.upper().split("+")
+                service.choose_type(store, args.application, files[name]["artifact_id"], first, rest, args.by)
+            print_preview(service.preview(store, args.application))
+            return 0
         if args.command == "usage":
             if args.new_session:
                 store.new_session()

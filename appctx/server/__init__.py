@@ -107,11 +107,24 @@ def make_handler(data_dir, port):
                 limits = load_limits(service.ROOT)
                 return self.json(200, {"defaults": limits.defaults(), "ceilings": limits.ceilings, "priced": limits.priced,
                                        "session": {**store.session_usage(), "limit": SESSION_INPUT_LIMIT}})
+            if method == "GET" and parts == ["phases"]:
+                from ..core.phases import load_config
+                config = load_config()
+                return self.json(200, {"phases": config["phases"], "sections": config["sections"],
+                                       "doc_types": {c: t["label"] for c, t in config["doc_types"].items()}})
+            if method == "POST" and parts == ["phase"]:
+                payload = json.loads(self.body(100_000) or b"{}")
+                name = str(payload.get("application", "")).strip()
+                if not name:
+                    raise Problem(400, "application is required")
+                service.set_phase(store, name, payload.get("phase"))
+                return self.json(200, service.preview(store, name))
             if method == "GET" and parts == ["applications"]:
                 rows = []
                 for app in store.applications():
                     run = store.latest_run(app["id"], finished_only=False)
-                    rows.append({"name": app["name"], "latest_run": run["id"] if run else None, "status": run["status"] if run else None})
+                    rows.append({"name": app["name"], "latest_run": run["id"] if run else None, "status": run["status"] if run else None,
+                                 "phase": service.get_phase(store, app)})
                 return self.json(200, rows)
             if method == "POST" and parts == ["upload"]:
                 name, filename = query.get("application", "").strip(), Path(query.get("filename", "")).name
@@ -135,6 +148,13 @@ def make_handler(data_dir, port):
                 return self.json(200, {"deleted": True})
             if method == "GET" and rest == ["files"]:
                 return self.json(200, store.latest_artifacts(app["id"]))
+            if method == "GET" and rest == ["preview"]:
+                return self.json(200, service.preview(store, name, query.get("phase")))
+            if method == "POST" and rest == ["types"]:
+                payload = json.loads(self.body(100_000) or b"{}")
+                service.choose_type(store, name, payload["artifact_id"], payload["doc_type"], payload.get("also_covers") or [],
+                                    str(payload.get("by") or "user")[:80])
+                return self.json(200, service.preview(store, name))
             if method == "GET" and rest == ["estimate"]:
                 return self.json(200, service.estimate(store, name))
             if method == "POST" and rest == ["runs"]:
@@ -199,6 +219,8 @@ def make_handler(data_dir, port):
 
         def start(self, app, payload):
             mode = payload.get("mode", "fake")
+            if payload.get("phase") is not None and payload["phase"] not in ("design", "development", "post_development"):
+                raise Problem(400, "unknown phase")
             if mode == "live" and payload.get("live_consent") is not True:
                 raise Problem(400, "live mode needs the consent box ticked")
             with ACTIVE_LOCK:
@@ -215,7 +237,7 @@ def make_handler(data_dir, port):
                     run_id, _ = service.run(store, app["name"], mode, data_dir=data_dir, consent=payload.get("live_consent") is True,
                                             store_prompts=bool(payload.get("store_prompts")), run_id_holder=holder,
                                             max_calls=payload.get("max_calls"), max_input_tokens=payload.get("max_input_tokens"),
-                                            max_output_tokens=payload.get("max_output_tokens"))
+                                            max_output_tokens=payload.get("max_output_tokens"), phase=payload.get("phase"))
                 except Exception:
                     pass       # the failure is already recorded on the run
                 finally:

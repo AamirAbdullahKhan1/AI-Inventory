@@ -62,3 +62,21 @@ dialog form { display: flex; flex-direction: column; gap: 10px; }
 
 .diagram-box { overflow-x: auto; margin-bottom: 18px; }
 .diagram-box svg g.node:focus-visible { outline: 3px solid #7aa7ff; }
+
+fieldset.phases { border: 0; padding: 0; margin: 10px 0; }
+fieldset.phases legend { font-size: .88rem; color: var(--muted); margin-bottom: 8px; }
+.phase-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.phase-option { display: block; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; color: var(--ink); background: #fafbfd; }
+.phase-option:has(input:checked) { border-color: var(--accent); background: #eaf1fd; box-shadow: inset 0 0 0 1px var(--accent); }
+.phase-option strong { display: inline; margin-left: 4px; }
+.phase-option span { display: block; font-size: .82rem; color: var(--muted); margin-top: 4px; }
+.checklist { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 6px 22px; }
+.check-row { font-size: .88rem; padding: 4px 0; border-bottom: 1px solid #eef1f5; }
+.check-row .why { color: var(--muted); font-size: .8rem; display: block; }
+.badge.covered, .badge.ok { background: #dff3e7; color: var(--ok); }
+.badge.thin, .badge.medium { background: #fdf0d2; color: var(--warn); }
+.badge.not_covered, .badge.MISSING, .badge.low { background: #fde7e5; color: var(--bad); }
+.badge.high { background: #dff3e7; color: var(--ok); }
+.badge.always { background: #e6ebf2; color: #34404f; }
+#file-table select { min-width: 200px; }
+#file-table details { font-size: .8rem; color: var(--muted); }

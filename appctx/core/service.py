@@ -8,7 +8,7 @@ from ..extract import verify
 from ..ledger import parse
 from ..model import Budget, ModelError, make_provider
 from ..store import Store
-from . import context, pipeline, selfcheck
+from . import context, phases, pipeline, selfcheck
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
@@ -37,9 +37,67 @@ def ingest(store, app_name, files):
             out.append({"filename": filename, "status": "not_parsed", "message": "unsupported file type"})
             continue
         added = store.add_artifact(app["id"], ledger, raw, logical_name(filename))
+        detection = phases.classify(ledger, filename)
+        store.set_detected_type(app["id"], added["artifact_id"], detection)
         out.append({"filename": filename, "status": "parsed" if ledger["artifact"]["role"] != "image" else "not_parsed",
-                    "artifact_id": added["artifact_id"], "revision": added["revision"], "new": added["new"]})
+                    "artifact_id": added["artifact_id"], "revision": added["revision"], "new": added["new"],
+                    "doc_type": detection["doc_type"], "confidence": detection["confidence"]})
     return app, out
+
+
+def typed_files(store, app):
+    """The newest revision of each file with its document type: the user's choice when there is one, else the detection."""
+    known = store.doc_types(app["id"])
+    rows = []
+    for item in store.latest_artifacts(app["id"]):
+        entry = known.get(item["artifact_id"])
+        if entry is None:                    # files uploaded before types existed are classified now
+            detection = phases.classify(store.ledger(item["artifact_id"]), item["filename"])
+            store.set_detected_type(app["id"], item["artifact_id"], detection)
+            entry = {"detected": detection, "chosen": None, "chosen_by": None, "at": None}
+        detected, chosen = entry["detected"], entry["chosen"]
+        rows.append({**item, "doc_type": (chosen or detected)["doc_type"], "also_covers": (chosen or detected).get("also_covers", []),
+                     "type_source": "user" if chosen else "detected", "confidence": "confirmed" if chosen else detected["confidence"],
+                     "needs_confirmation": not chosen and detected["needs_confirmation"], "confirmed": bool(chosen),
+                     "chosen_by": entry["chosen_by"], "detection": detected})
+    return rows
+
+
+def get_phase(store, app):
+    return store.app_setting(app["id"], "phase")
+
+
+def set_phase(store, app_name, phase):
+    if phase not in phases.PHASES:
+        raise ValueError(f"unknown phase '{phase}'; choose one of {', '.join(phases.PHASES)}")
+    app = store.application(app_name)
+    store.set_app_setting(app["id"], "phase", phase)
+    return app
+
+
+def choose_type(store, app_name, artifact_id, doc_type, also_covers=(), who="user"):
+    config = phases.load_config()
+    for code in [doc_type, *also_covers]:
+        if code not in config["doc_types"]:
+            raise ValueError(f"unknown document type '{code}'")
+    app = store.application(app_name, create=False)
+    if app is None or not any(f["artifact_id"] == artifact_id for f in typed_files(store, app)):
+        raise ValueError("no such file in this application")
+    store.choose_type(app["id"], artifact_id, doc_type, [c for c in also_covers if c != doc_type], who or "user")
+
+
+def preview(store, app_name, phase=None):
+    """The checklist and coverage preview for a phase, from the files uploaded so far."""
+    app = store.application(app_name, create=False)
+    if app is None:
+        raise ValueError("no such application")
+    phase = phase or get_phase(store, app) or "design"
+    files = typed_files(store, app)
+    result = phases.phase_check(phase, files)
+    result["files"] = [{k: f[k] for k in ("artifact_id", "filename", "revision", "role", "doc_type", "also_covers", "type_source",
+                                          "confidence", "needs_confirmation", "chosen_by")} | {"reasons": f["detection"]["reasons"]}
+                       for f in files]
+    return result
 
 
 def index_for(store, sources):
@@ -71,7 +129,7 @@ def finalise(store, app, results, meta, mode, reviews):
 
 
 def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of=None, max_calls=None,
-        max_input_tokens=None, max_output_tokens=None, store_prompts=False, log=print, fixtures=None, run_id_holder=None):
+        max_input_tokens=None, max_output_tokens=None, store_prompts=False, log=print, fixtures=None, run_id_holder=None, phase=None):
     """Execute one run. Returns (run_id, export). A failure is recorded on the run, never swallowed."""
     from ..model.limits import SESSION_INPUT_LIMIT, load_limits
     app = store.application(app_name, create=False)
@@ -79,6 +137,13 @@ def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of
         raise ModelError(f"unknown application '{app_name}'")
     limits = load_limits(root)
     chosen, notes = limits.resolve(max_calls, max_input_tokens, max_output_tokens)
+    if phase:
+        set_phase(store, app_name, phase)
+    check = preview(store, app_name)
+    phase_meta = {"phase": check["phase"],
+                  "doc_types": {f["artifact_id"]: {"doc_type": f["doc_type"], "also_covers": f["also_covers"], "source": f["type_source"],
+                                                   "confidence": f["confidence"]} for f in check["files"]},
+                  "phase_check": {k: check[k] for k in ("phase", "phase_label", "required", "recommended", "sections", "warnings", "to_confirm")}}
     previous = store.latest_run(app["id"])
     run_id = "run_" + secrets.token_hex(5)
     store.create_run(run_id, app["id"], mode, {"limits": chosen})
@@ -86,6 +151,9 @@ def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of
         run_id_holder["run_id"] = run_id
     for note in notes:
         store.event(run_id, note)
+    store.event(run_id, f"phase: {check['phase_label']}")
+    for warning in check["warnings"] + check["to_confirm"]:
+        store.event(run_id, warning, "warning")
     holder = {}
     try:
         remaining = None
@@ -102,6 +170,7 @@ def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of
                                               log=lambda m: store.event(run_id, m), on_gateway=lambda g: holder.update(gateway=g))
         usage = meta["usage"]
         meta["limits"] = chosen
+        meta.update(phase_meta)
         meta["cost"] = limits.cost(usage["prompt_tokens"], usage["completion_tokens"]) if mode == "live" else None
         meta["diff"] = diff(store.load_results(previous["id"]), results) if previous else None
         store.save_results(run_id, app["id"], results)

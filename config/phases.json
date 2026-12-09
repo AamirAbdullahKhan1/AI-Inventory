@@ -1,0 +1,99 @@
+{
+  "version": "1.0",
+  "doc_types": {
+    "BRD": {"label": "Business requirements (BRD)", "title": ["business requirements"], "headings": ["business objectives", "business requirements", "stakeholders", "business rules", "success metrics", "background", "scope", "benefits"], "words": ["business objective", "stakeholder", "return on investment", "business case"]},
+    "PRD": {"label": "Product requirements (PRD)", "title": ["product requirements", "product requirement", "product brief"], "headings": ["product requirements", "user stories", "personas", "features", "release plan", "roadmap", "user journeys", "success metrics"], "words": ["as a ", "user story", "persona", "mvp", "release"]},
+    "FRD": {"label": "Functional requirements (FRD)", "title": ["functional requirements", "functional specification"], "headings": ["functional requirements", "use cases", "acceptance criteria", "business rules", "workflows", "screens"], "words": ["acceptance criteria", "the system shall", "the system must", "given ", "use case"]},
+    "NFR": {"label": "Non-functional requirements (NFR)", "title": ["non-functional requirements", "nonfunctional requirements", "non functional requirements", "quality requirements"], "headings": ["performance", "availability", "scalability", "security", "reliability", "usability", "accessibility", "capacity", "recovery", "retention"], "words": ["95th percentile", "uptime", "availability", "latency", "rto", "rpo", "concurrent"]},
+    "SECURITY_REQ": {"label": "Security requirements", "title": ["security requirements", "security specification", "security architecture"], "headings": ["authentication", "authorisation", "authorization", "encryption", "access control", "threats", "security controls"], "words": ["mfa", "least privilege", "encryption at rest", "tls"]},
+    "AI_RISK": {"label": "AI use case or AI risk assessment", "title": ["ai risk", "ai use case", "ai impact assessment", "responsible ai", "ai assessment"], "headings": ["ai risk", "model risk", "human oversight", "bias", "fairness", "intended use", "limitations"], "words": ["human oversight", "bias", "fairness", "hallucination", "eu ai act"]},
+    "DATA_POLICY": {"label": "Data classification or data policy", "title": ["data classification", "data policy", "data protection policy", "data handling"], "headings": ["data classification", "retention", "personal data", "data handling"], "words": ["classification", "personal data", "retention period"]},
+    "HLD": {"label": "High-level design or architecture (HLD)", "title": ["high-level design", "high level design", "solution architecture", "architecture document", "architecture overview", "solution design"], "headings": ["architecture", "components", "component", "integrations", "context", "deployment", "ai components", "data flow", "logical architecture"], "words": ["component", "integration", "architecture", "service", "gateway"]},
+    "LLD": {"label": "Low-level or detailed design (LLD)", "title": ["low-level design", "low level design", "detailed design", "technical design", "technical specification"], "headings": ["interfaces", "api", "endpoints", "data model", "schemas", "sequence", "error handling", "configuration", "classes", "tools"], "words": ["endpoint", "json", "post /", "get /", "payload", "schema", "timeout", "retry"]},
+    "ADR": {"label": "Architecture decision record", "title": ["architecture decision", "adr-"], "headings": ["decision", "context", "consequences", "status", "alternatives considered"], "words": ["we decided", "consequences"]},
+    "DATA_MODEL": {"label": "Data model or ERD", "title": ["data model", "entity relationship", "erd", "data dictionary"], "headings": ["entities", "attributes", "data dictionary", "tables"], "words": ["primary key", "foreign key", "nullable", "varchar"]},
+    "DEPLOYMENT": {"label": "Deployment or infrastructure design", "title": ["deployment", "infrastructure", "hosting design", "environment design"], "headings": ["deployment", "infrastructure", "network", "environments", "hosting", "subnets", "regions"], "words": ["vnet", "subnet", "kubernetes", "cluster", "terraform", "region", "firewall", "load balancer"]},
+    "API_SPEC": {"label": "API specification (OpenAPI or AsyncAPI)", "title": ["api specification", "api reference", "openapi", "asyncapi", "interface specification"], "headings": ["paths", "endpoints", "operations", "components", "security schemes", "channels"], "words": ["openapi:", "asyncapi:", "\"openapi\"", "operationid", "securityschemes", "requestbody"]},
+    "AGENT_SPEC": {"label": "Agent or prompt specification", "title": ["agent specification", "prompt specification", "agent design", "system prompt"], "headings": ["tools", "system prompt", "guardrails", "agent", "prompts", "memory"], "words": ["system prompt", "tool call", "guardrail", "agent"]},
+    "MODEL_CARD": {"label": "Model card", "title": ["model card"], "headings": ["intended use", "training data", "evaluation", "limitations", "ethical considerations"], "words": ["training data", "intended use"]},
+    "TEST_PLAN": {"label": "Test plan", "title": ["test plan", "test strategy"], "headings": ["test cases", "test scope", "entry criteria", "exit criteria"], "words": ["test case", "expected result"]},
+    "AS_BUILT": {"label": "As-built architecture", "title": ["as-built", "as built"], "headings": ["as-built", "deployed components", "current state"], "words": ["as built", "as-built", "deployed"]},
+    "RUNBOOK": {"label": "Runbook or operations guide", "title": ["runbook", "operations guide", "operations manual", "playbook"], "headings": ["procedure", "escalation", "on-call", "alerts", "recovery steps"], "words": ["on-call", "escalate", "restart"]},
+    "PENTEST": {"label": "Penetration test report", "title": ["penetration test", "pen test", "pentest", "security assessment report", "vulnerability assessment"], "headings": ["findings", "executive summary", "remediation", "methodology", "severity"], "words": ["cvss", "finding", "remediation", "vulnerability", "exploit"]},
+    "DPIA": {"label": "Privacy assessment (DPIA)", "title": ["data protection impact assessment", "dpia", "privacy impact assessment", "pia"], "headings": ["lawful basis", "data subjects", "risks to individuals", "processing"], "words": ["lawful basis", "data subject", "controller", "processor"]},
+    "LOGGING": {"label": "Logging and monitoring design", "title": ["logging", "monitoring", "observability"], "headings": ["logging", "monitoring", "alerts", "audit log", "metrics"], "words": ["siem", "audit log", "alert", "dashboard"]},
+    "IR_PLAN": {"label": "Incident response plan", "title": ["incident response", "incident management"], "headings": ["incident", "severity levels", "containment", "notification"], "words": ["incident", "containment", "breach notification"]},
+    "SBOM": {"label": "Software bill of materials (SBOM)", "title": ["sbom", "software bill of materials", "cyclonedx", "spdx"], "headings": ["components", "dependencies", "licences", "licenses"], "words": ["\"bomformat\"", "cyclonedx", "spdxversion", "purl"]},
+    "AI_EVAL": {"label": "AI evaluation report", "title": ["evaluation report", "model evaluation", "ai evaluation", "red team"], "headings": ["evaluation", "results", "metrics", "red teaming"], "words": ["accuracy", "precision", "recall", "red team"]},
+    "DIAGRAM": {"label": "Architecture diagram", "title": [], "headings": [], "words": []},
+    "OTHER": {"label": "Other document", "title": [], "headings": [], "words": []}
+  },
+  "phases": {
+    "design": {
+      "label": "Design (pre-development)",
+      "description": "The application is being planned. Documents describe intent, requirements and the intended architecture.",
+      "required": [
+        {"any_of": ["BRD", "PRD"], "reason": "what the application is for, who uses it and what it must do"},
+        {"any_of": ["HLD", "AS_BUILT", "DIAGRAM"], "reason": "the components, AI components and how they connect"}
+      ],
+      "recommended": [
+        {"any_of": ["FRD"], "reason": "functions, workflows, business rules and acceptance criteria"},
+        {"any_of": ["NFR"], "reason": "performance, availability, retention and other quality targets"},
+        {"any_of": ["SECURITY_REQ"], "reason": "authentication, authorisation and other security controls"},
+        {"any_of": ["AI_RISK"], "reason": "AI purpose, limits, human approval and risk decisions"},
+        {"any_of": ["DATA_POLICY", "DPIA"], "reason": "data classification and retention"},
+        {"any_of": ["DIAGRAM"], "reason": "a supplied diagram is used as-is and checked against the text"}
+      ]
+    },
+    "development": {
+      "label": "Development",
+      "description": "The application is being built. Documents describe the detailed design and the interfaces.",
+      "required": [
+        {"any_of": ["HLD", "AS_BUILT"], "reason": "the components, AI components and how they connect"},
+        {"any_of": ["LLD"], "reason": "interfaces, payloads, configuration and error handling"},
+        {"any_of": ["API_SPEC"], "reason": "every endpoint with its authentication and data"}
+      ],
+      "recommended": [
+        {"any_of": ["DATA_MODEL"], "reason": "the data entities and their fields"},
+        {"any_of": ["ADR"], "reason": "design decisions and their reasons"},
+        {"any_of": ["DEPLOYMENT"], "reason": "where each component runs and the network zones"},
+        {"any_of": ["AGENT_SPEC"], "reason": "AI agents, their tools, prompts and guardrails"},
+        {"any_of": ["MODEL_CARD"], "reason": "the models used and their limits"},
+        {"any_of": ["BRD", "PRD", "FRD"], "reason": "requirements and users from the design phase"},
+        {"any_of": ["NFR", "SECURITY_REQ"], "reason": "quality and security requirements"},
+        {"any_of": ["TEST_PLAN"], "reason": "what will be tested"}
+      ]
+    },
+    "post_development": {
+      "label": "Post-development (built and deployed)",
+      "description": "The application is built or live. Documents describe what was actually deployed and how it is operated.",
+      "required": [
+        {"any_of": ["AS_BUILT", "HLD"], "reason": "the architecture as it was actually built"},
+        {"any_of": ["DEPLOYMENT"], "reason": "where each component runs, network zones and exposure"},
+        {"any_of": ["API_SPEC"], "reason": "every endpoint with its authentication and data"}
+      ],
+      "recommended": [
+        {"any_of": ["RUNBOOK"], "reason": "how the application is operated"},
+        {"any_of": ["PENTEST"], "reason": "security findings already known"},
+        {"any_of": ["DPIA"], "reason": "personal data processing and its risks"},
+        {"any_of": ["LOGGING"], "reason": "logging, audit and monitoring controls"},
+        {"any_of": ["IR_PLAN"], "reason": "incident response"},
+        {"any_of": ["SBOM"], "reason": "third-party packages and AI libraries"},
+        {"any_of": ["AI_EVAL"], "reason": "how the AI components were evaluated"},
+        {"any_of": ["LLD", "AGENT_SPEC"], "reason": "detailed design of components and agents"}
+      ]
+    }
+  },
+  "sections": [
+    {"key": "summary", "label": "1. Summary", "fed_by": ["BRD", "PRD", "HLD", "AS_BUILT"]},
+    {"key": "users_and_roles", "label": "2. Users and roles", "fed_by": ["BRD", "PRD", "FRD", "SECURITY_REQ"]},
+    {"key": "end_to_end", "label": "3. How the application works end to end", "fed_by": ["FRD", "HLD", "LLD", "AS_BUILT", "DIAGRAM"]},
+    {"key": "component_inventory", "label": "4. Component inventory", "fed_by": ["HLD", "LLD", "AS_BUILT", "DIAGRAM", "AGENT_SPEC", "MODEL_CARD", "SBOM"]},
+    {"key": "data", "label": "5. Data", "fed_by": ["DATA_MODEL", "LLD", "DATA_POLICY", "DPIA", "HLD", "API_SPEC"]},
+    {"key": "integrations", "label": "6. Integrations and external dependencies", "fed_by": ["HLD", "LLD", "API_SPEC", "DEPLOYMENT", "SBOM"]},
+    {"key": "security_requirements", "label": "7. Security, compliance and non-functional requirements", "fed_by": ["NFR", "SECURITY_REQ", "DATA_POLICY", "DPIA", "AI_RISK"]},
+    {"key": "security_observations", "label": "8. Security observations", "fed_by": ["HLD", "LLD", "API_SPEC", "DEPLOYMENT", "SECURITY_REQ", "AGENT_SPEC", "PENTEST"]},
+    {"key": "coverage", "label": "9. Coverage of the documents", "fed_by": []},
+    {"key": "open_questions", "label": "10. Missing information and open questions", "fed_by": []}
+  ]
+}

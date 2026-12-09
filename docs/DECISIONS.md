@@ -14,8 +14,11 @@ compressed), `doc_vs_diagram` conflicts and diagram-only components, source auth
 
 **M4 complete (tag m4):** live readiness, checkpoint live run, parser structure, Case 1 rounds, layered and AI-view diagrams, UI fixes.
 
-**Next:** Case 2 as a generalisation check, only when the user says so. Ask the user for consent for ONE live run on the three fixtures (show the call and token estimate first).
-Do not tune prompts or rules before the first live result is shown.
+**v2 in progress (plan: `docs/PLATFORM-V2-PLAN.md`).** M5 slice 1 done: phases, `config/phases.json`, content-based document-type
+classifier with user correction, the four-step wizard (phase, checklist, upload and confirm types, coverage preview), phase and types
+recorded on each run and in the export. Still open for M5: the Case 2 live baseline (only when the user says go).
+
+**Next:** M6 (taxonomy, admission rules, one entity one type, the ten-section `report` view). Case 2 runs live only when the user says so.
 
 **Known problems:**
 - The fixtures, answer key and fake replies were written by the same agent that wrote the extractor. Fake-mode results prove the
@@ -135,3 +138,14 @@ Each entry is one decision. Newest at the bottom.
 - **Export.** "Download SVG" serialises the drawn SVG in the browser; "Download draw.io" serves uncompressed XML built in code (`/diagram.drawio?id=`). Above 40 nodes the page offers filters by layer (server `layers=`) and by status.
 - **Selfcheck.** Every node and edge of every new view must have an `element_map` entry whose evidence points verify exactly.
 - **UI.** The result panel gets a plain `aria-label` from the selected tab (the `aria-labelledby` name read as "nullnull" in some readers).
+
+## v2 M5: phases and document types
+- **Plan as a fourth doc.** `docs/PLATFORM-V2-PLAN.md` is the v2 specification. It sits beside the three working docs because it is the source the milestones are checked against.
+- **Phase is per application, recorded per run.** The application keeps its current phase (`app_settings`); each run copies it into `run.phase` with the checklist result in `run.phase_check`, so a later phase change never rewrites an old run.
+- **Types come from content.** `appctx/core/phases.py` scores each type from the title (10), a type code or type name in the document-control table (6), headings (2 each, at most 4), body wording (1 each, at most 4) and the file name (3). "High" confidence needs a score of 10 and 1.5 times the runner-up; anything less asks the user to confirm. Every reason is an exact piece of the file. On all 13 test-pack files and the fixtures, the type is right with the file names hidden.
+- **"Non-functional" never counts as "functional".** Phrase matches skip a preceding "non-" or "non ".
+- **A document with an embedded diagram stays a document** and lists `DIAGRAM` under `also_covers`.
+- **The user's choice wins and is kept.** Re-uploading the same bytes refreshes only the detection; the choice, who made it and when stay. The export marks each source's `doc_type_source` as `detected` or `user`.
+- **Missing documents warn, never block.** Required groups are any-of lists ("BRD or PRD"). Warnings go to the run log and `run.phase_check.warnings`.
+- **Section coverage is a preview, not a promise.** A section is `covered` when two or more feeding document types are present, `thin` with one, `not_covered` with none; sections 9 and 10 are always produced. The feeding lists are in the config, so the organisation can change them.
+- **Files uploaded before v2** are classified the first time they are listed.

@@ -28,9 +28,13 @@ or `re_review_needed` (the quoted words changed since the decision). A tool that
 
 - **run**: `mode` (live, replay, fake, off), `as_of` (date used for "not yet effective"), `status`, `usage` (calls, tokens),
   `problems`, `review_reasons`, `selfcheck {checks, failures[], passed}`, `diff` (added/removed/changed entities since the previous run).
+  `phase` (`design`, `development`, `post_development`) and `phase_check` (the phase's `required` and `recommended` document groups
+  with `present` and `satisfied_by`, the ten output `sections` with `status` covered / thin / not_covered / always, `warnings`, `to_confirm`).
+  Both are null for runs made before phases existed.
   Everything except `run` is identical between a live run and its replay.
 - **sources**: one row per file: `artifact_id` (first 20 hex of SHA-256 of the bytes), `filename`, `logical_name`, `revision`, `role`,
-  `status` (`parsed`, `extracted`, `no_entities_extracted`, `not_parsed`, `failed`).
+  `status` (`parsed`, `extracted`, `no_entities_extracted`, `not_parsed`, `failed`), `doc_type` (BRD, PRD, FRD, NFR, HLD, LLD, API_SPEC,
+  DEPLOYMENT, ... as listed in `config/phases.json`) and `doc_type_source` (`detected` or `user`).
 - **coverage**: per file: blocks, units, tables found, units with a record, units unprocessed, regions not read, pages unread,
   relationship sentences not reviewed.
 - **source_authority**: `records` (document or section status found, `effect` included/excluded/unknown) and `excluded` (claims removed

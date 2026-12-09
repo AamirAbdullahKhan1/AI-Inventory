@@ -7,7 +7,7 @@ const AI_FIELDS = ["kind", "purpose", "model_or_provider", "hosting_or_region", 
   "safeguards", "logging_and_monitoring", "owner", "undecided"];
 const TABS = [["summary", "Summary"], ["ai", "AI components"], ["features", "Features and requirements"], ["arch", "Architecture"],
   ["issues", "Conflicts and gaps"], ["rejected", "Rejected"], ["sources", "Sources"], ["json", "JSON"]];
-const state = { app: null, doc: null, tab: "summary", highlight: null, reviewer: "" };
+const state = { app: null, doc: null, tab: "summary", highlight: null, reviewer: "", phase: "design", config: null, apps: [], preview: null };
 
 const $ = (id) => document.getElementById(id);
 
@@ -37,33 +37,104 @@ async function api(method, path, body, raw) {
 }
 const enc = encodeURIComponent;
 
-// ---------- setup ----------
+// ---------- setup: phase wizard ----------
 async function loadApps() {
   const rows = await api("GET", "applications");
+  state.apps = rows;
   const select = $("app-list");
   fill(select, el("option", { value: "" }, "(choose)"), rows.map((r) => el("option", { value: r.name }, r.name + (r.status ? ` (${r.status})` : ""))));
   if (state.app) select.value = state.app;
 }
+async function loadConfig() {
+  state.config = await api("GET", "phases");
+  fill($("phase-options"), Object.entries(state.config.phases).map(([key, spec]) =>
+    el("label", { class: "phase-option" },
+      el("input", { type: "radio", name: "phase", value: key, checked: key === state.phase, onchange: () => choosePhase(key) }),
+      el("strong", null, spec.label), el("span", null, spec.description))));
+}
+function setPhaseRadio() {
+  document.querySelectorAll("input[name=phase]").forEach((r) => { r.checked = r.value === state.phase; });
+}
+async function choosePhase(phase) {
+  state.phase = phase;
+  if (state.app && state.apps.some((a) => a.name === state.app)) {
+    try { state.preview = await api("POST", "phase", { application: state.app, phase }); } catch (error) { $("run-status").textContent = error.message; }
+  } else state.preview = null;
+  renderWizard();
+}
 async function useApp(name) {
   state.app = name;
   $("app-name").value = name;
-  await refreshFiles();
+  const row = state.apps.find((a) => a.name === name);
+  state.phase = (row && row.phase) || "design";
+  setPhaseRadio();
   await loadResults();
+  await refreshPreview();
 }
-async function refreshFiles() {
-  if (!state.app) return;
-  const files = await api("GET", `applications/${enc(state.app)}/files`).catch(() => []);
+async function refreshPreview() {
+  state.preview = null;
+  if (state.app && state.apps.some((a) => a.name === state.app)) {
+    state.preview = await api("GET", `applications/${enc(state.app)}/preview?phase=${enc(state.phase)}`).catch(() => null);
+  }
+  renderWizard();
+}
+// The checklist and the section preview come from the server; before any upload they are drawn from the configuration alone.
+function renderWizard() {
+  const config = state.config;
+  if (!config) return;
+  const p = state.preview;
+  const spec = config.phases[state.phase];
+  const groupRow = (group, required) => {
+    const present = p ? (required ? p.required : p.recommended).find((r) => r.any_of.join() === group.any_of.join()) : null;
+    const ok = present && present.present;
+    return el("div", { class: "check-row" },
+      badge(ok ? "ok" : !p ? (required ? "needed" : "optional") : required ? "MISSING" : "optional", ok ? "ok" : required && p ? "MISSING" : "muted"), " ",
+      el("strong", null, group.any_of.map((c) => config.doc_types[c]).join(" or ")),
+      el("span", { class: "why" }, group.reason + (ok ? ` (from ${present.satisfied_by.join(", ")})` : "")));
+  };
+  fill($("checklist"),
+    el("div", null, el("h3", null, "Required"), spec.required.map((g) => groupRow(g, true))),
+    el("div", null, el("h3", null, "Recommended"), spec.recommended.map((g) => groupRow(g, false))));
+  renderFileTable();
+  const sections = p ? p.sections : config.sections.map((s) => ({ ...s, status: s.fed_by.length ? "not_covered" : "always",
+    message: s.fed_by.length ? "Upload documents to see what feeds this section." : "Always produced from what was read." }));
+  fill($("coverage-preview"), el("table", null,
+    el("thead", null, el("tr", null, el("th", null, "Output section"), el("th", null, "Expected coverage"), el("th", null, "Why"))),
+    el("tbody", null, sections.map((s) => el("tr", null, el("td", null, s.label), el("td", null, badge(s.status)), el("td", null, s.message))))));
+  const notes = p ? [...p.warnings, ...p.to_confirm] : [];
+  fill($("phase-warnings"), notes.length ? el("div", { class: "warn" }, el("ul", null, notes.map((n) => el("li", null, n)))) : null);
+}
+function renderFileTable() {
+  const p = state.preview;
+  if (!p || !p.files.length) { fill($("file-table"), el("p", { class: "muted" }, "No files uploaded yet.")); return; }
   const cov = {};
   for (const c of (state.doc ? state.doc.coverage : [])) cov[c.artifact_id] = c;
-  const status = {};
-  for (const s of (state.doc ? state.doc.sources : [])) status[s.artifact_id] = s.status;
-  fill($("file-list"), files.map((f) => {
-    const c = cov[f.artifact_id];
-    return el("li", null, el("strong", null, f.filename), badge("revision " + f.revision, "muted"),
-      status[f.artifact_id] ? badge(status[f.artifact_id]) : badge(f.role === "image" ? "not parsed" : "parsed"),
-      c ? el("span", { class: "muted" }, `${c.units} units, ${c.units_with_a_record} with a record, ${c.units_unprocessed} unprocessed, ` +
-        `${c.tables_found} table(s), ${c.regions_not_read.length + c.pages_unread.length} region(s) not read`) : null);
-  }));
+  const types = state.config.doc_types;
+  fill($("file-table"), el("table", null,
+    el("thead", null, el("tr", null, el("th", null, "File"), el("th", null, "Document type"), el("th", null, "How it was decided"), el("th", null, "Last run"))),
+    el("tbody", null, p.files.map((f) => {
+      const select = el("select", { "aria-label": `Document type of ${f.filename}` },
+        Object.entries(types).map(([code, label]) => el("option", { value: code, selected: code === f.doc_type }, label)));
+      select.addEventListener("change", () => setType(f, select.value));
+      const how = f.type_source === "user"
+        ? el("div", null, badge("confirmed"), ` by ${f.chosen_by || "user"}`)
+        : el("div", null, badge(f.confidence + " confidence", f.confidence),
+          f.needs_confirmation ? el("button", { type: "button", class: "small", onclick: () => setType(f, f.doc_type) }, "Confirm") : null,
+          el("details", null, el("summary", null, "Why"), el("ul", null, f.reasons.map((r) => el("li", null, `${r.signal}: ${r.text}`)))));
+      const c = cov[f.artifact_id];
+      return el("tr", null,
+        el("td", null, el("strong", null, f.filename), " ", badge("revision " + f.revision, "muted")),
+        el("td", null, select, f.also_covers.length ? el("div", { class: "muted" }, "also covers: " + f.also_covers.map((x) => types[x] || x).join(", ")) : null),
+        el("td", null, how),
+        el("td", { class: "muted" }, c ? `${c.units} units, ${c.units_with_a_record} with a record, ${c.units_unprocessed} unprocessed` : f.role === "diagram" ? "read as a diagram" : state.doc ? "not in the last run" : "not processed yet"));
+    }))));
+}
+async function setType(file, code) {
+  try {
+    state.preview = await api("POST", `applications/${enc(state.app)}/types`,
+      { artifact_id: file.artifact_id, doc_type: code, also_covers: code === file.doc_type ? file.also_covers : [], by: state.reviewer || "user" });
+  } catch (error) { $("run-status").textContent = error.message; }
+  renderWizard();
 }
 async function upload() {
   const name = $("app-name").value.trim();
@@ -80,7 +151,8 @@ async function upload() {
   }
   $("run-status").textContent = notes.join("; ");
   $("files").value = "";
-  await loadApps(); await refreshFiles(); await showEstimate();
+  await api("POST", "phase", { application: name, phase: state.phase }).catch(() => null);
+  await loadApps(); await refreshPreview(); await showEstimate();
 }
 const mode = () => document.querySelector("input[name=mode]:checked").value;
 async function showEstimate() {
@@ -111,14 +183,14 @@ async function process() {
   $("log").hidden = false; $("log").textContent = "";
   try {
     const started = await api("POST", `applications/${enc(state.app)}/runs`,
-      { mode: mode(), live_consent: $("consent").checked, store_prompts: $("store-prompts").checked,
+      { mode: mode(), phase: state.phase, live_consent: $("consent").checked, store_prompts: $("store-prompts").checked,
         max_calls: mode() === "live" ? Number($("max-calls").value) || undefined : undefined,
         max_input_tokens: mode() === "live" ? Number($("max-input").value) || undefined : undefined,
         max_output_tokens: mode() === "live" ? Number($("max-output").value) || undefined : undefined });
     await poll(started.run_id);
   } catch (error) { $("run-status").textContent = error.message; }
   $("process").disabled = mode() === "live" && !$("consent").checked;
-  await loadApps(); await loadResults(); await refreshFiles();
+  await loadApps(); await loadResults(); await refreshPreview();
 }
 async function poll(runId) {
   let after = 0, wait = 400; const deadline = Date.now() + 30 * 60 * 1000;
@@ -457,6 +529,7 @@ function jsonView(panel) {
 window.addEventListener("DOMContentLoaded", async () => {
   window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", htmlLabels: false, flowchart: { htmlLabels: false }, theme: "neutral" });
   $("upload").addEventListener("click", upload);
+  $("app-name").addEventListener("change", () => { state.app = $("app-name").value.trim() || null; refreshPreview(); });
   $("process").addEventListener("click", process);
   $("consent").addEventListener("change", showEstimate);
   document.querySelectorAll("input[name=mode]").forEach((r) => r.addEventListener("change", showEstimate));
@@ -464,7 +537,9 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("delete-app").addEventListener("click", async () => {
     if (!state.app || !confirm(`Delete "${state.app}", its runs, review decisions and cached model answers? This cannot be undone.`)) return;
     await api("DELETE", `applications/${enc(state.app)}`);
-    state.app = null; state.doc = null; $("results").hidden = true; $("app-name").value = ""; fill($("file-list"), ""); await loadApps();
+    state.app = null; state.doc = null; $("results").hidden = true; $("app-name").value = ""; state.preview = null; renderWizard(); await loadApps();
   });
+  await loadConfig();
   await loadApps();
+  renderWizard();
 });

@@ -13,18 +13,33 @@
 </header>
 <main>
   <section id="setup" class="card" aria-labelledby="setup-h">
-    <h2 id="setup-h">1. Application and files</h2>
+    <h2 id="setup-h">1. Application and phase</h2>
     <div class="row">
       <label>Application name <input id="app-name" type="text" autocomplete="off" maxlength="80"></label>
       <label>Open an existing one <select id="app-list"><option value="">(choose)</option></select></label>
     </div>
+    <fieldset id="phase-box" class="phases">
+      <legend>Which phase is the application in? The phase decides which documents are needed and what the analysis looks for.</legend>
+      <div id="phase-options" class="phase-options"></div>
+    </fieldset>
+
+    <h2>2. Documents this phase needs</h2>
+    <p class="muted">Missing documents never block a run. They leave the output sections that depend on them thin, and the gaps are listed.</p>
+    <div id="checklist" class="checklist"></div>
+
+    <h2>3. Upload and confirm document types</h2>
     <div class="row">
       <label>Documents (.docx .pdf .md .txt .mmd .drawio .xml .png .jpg .svg)
         <input id="files" type="file" multiple accept=".docx,.pdf,.md,.txt,.mmd,.drawio,.xml,.png,.jpg,.jpeg,.svg"></label>
       <button id="upload" type="button">Upload files</button>
     </div>
-    <ul id="file-list" class="plain"></ul>
-    <h2>2. Mode</h2>
+    <p class="muted">Each file's type is detected from its content (title, document-control table, headings and wording), not its name. Check it and correct it if needed.</p>
+    <div id="file-table"></div>
+
+    <h2>4. Coverage preview and processing</h2>
+    <div id="coverage-preview"></div>
+    <div id="phase-warnings"></div>
+    <h3>Model</h3>
     <div class="row">
       <label><input type="radio" name="mode" value="fake" checked> Offline demo (scripted replies, no network)</label>
       <label><input type="radio" name="mode" value="replay"> Replay (cached answers only)</label>
@@ -42,7 +57,7 @@
       <label><input id="consent" type="checkbox"> I consent to sending these documents to the configured model service.</label>
     </div>
     <label class="inline"><input id="store-prompts" type="checkbox"> Keep full prompts in the local cache (off: only responses are kept)</label>
-    <div class="row"><button id="process" type="button" class="primary">3. Process</button><span id="run-status" role="status"></span></div>
+    <div class="row"><button id="process" type="button" class="primary">Process</button><span id="run-status" role="status"></span></div>
     <pre id="log" class="log" hidden></pre>
   </section>
 

@@ -127,6 +127,74 @@
             "number",
             "null"
           ]
+        },
+        "phase": {
+          "enum": [
+            "design",
+            "development",
+            "post_development",
+            null
+          ]
+        },
+        "phase_check": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "phase",
+            "required",
+            "recommended",
+            "sections",
+            "warnings"
+          ],
+          "properties": {
+            "phase": {
+              "type": "string"
+            },
+            "phase_label": {
+              "type": "string"
+            },
+            "required": {
+              "type": "array"
+            },
+            "recommended": {
+              "type": "array"
+            },
+            "sections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "label",
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "covered",
+                      "thin",
+                      "not_covered",
+                      "always"
+                    ]
+                  }
+                }
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "to_confirm": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },
@@ -169,6 +237,19 @@
               "no_entities_extracted",
               "not_parsed",
               "failed"
+            ]
+          },
+          "doc_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "doc_type_source": {
+            "enum": [
+              "detected",
+              "user",
+              null
             ]
           }
         }
