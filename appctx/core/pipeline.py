@@ -6,7 +6,7 @@ import traceback
 from ..extract import features, passes, relations, sections as sectioning, tables, verify
 from ..model import Gateway, ModelError, ModelMiss
 from ..resolve.diagram_merge import merge_diagrams
-from ..resolve import admission, analyse, conflicts as find_conflicts, gaps as find_gaps, merge
+from ..resolve import admission, taxonomy, analyse, conflicts as find_conflicts, gaps as find_gaps, merge
 from . import ids
 
 STATUS_ORDER = ("failed", "partial", "needs_review", "complete")
@@ -152,6 +152,8 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         log(note)
     diagram_conflicts = [dict(c, entity=moved.get(c["entity"], c["entity"])) for c in diagram_conflicts
                          if moved.get(c["entity"], c["entity"]) in entities]
+    for note in taxonomy.apply(entities, all_relationships, index, excluded):        # categories and threat-model fields
+        log(note)
     ordered = sorted(entities.values(), key=lambda e: (e["type"], e["name"].casefold(), e["id"]))
     rejected = [r for doc in docs for r in doc.rejected] + admitted_out
     failures = [dict(f, artifact_id=doc.aid) for doc in docs for f in doc.failed_sections]

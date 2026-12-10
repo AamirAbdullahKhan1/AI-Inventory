@@ -171,3 +171,6 @@ details.item > summary { display: flex; gap: 8px; align-items: center; }
 
 [hidden] { display: none !important; }
 .choice input { align-self: flex-start; }
+.report-lines { margin: 0 0 16px; padding-left: 20px; }
+.report-lines li { margin: 4px 0; }
+.item h4 { margin: 10px 0 4px; font-size: 0.95em; }

@@ -1,0 +1,49 @@
+{
+  "version": "1.0",
+  "_note": "Closed taxonomy (plan A5). Categories are assigned by code from the words below, found in an entity's name or its stated facts; no word means category unknown, a review item. Checked in order: the first category with a matching word wins.",
+  "component_categories": [
+    {"id": "identity_provider", "label": "Identity provider", "layer": "identity", "words": ["identity provider", "entra id", "active directory", "okta", "auth0", "single sign-on", "sso", "keycloak"]},
+    {"id": "api_gateway", "label": "API gateway", "layer": "edge", "words": ["api gateway", "api management", "apim", "gateway"]},
+    {"id": "admin_ui", "label": "Admin or back-office UI", "layer": "presentation", "words": ["admin", "back-office", "backoffice", "back office", "workbench"]},
+    {"id": "mobile_app", "label": "Mobile app", "layer": "presentation", "words": ["mobile app", "ios", "android", "mobile"]},
+    {"id": "web_front_end", "label": "Web front end", "layer": "presentation", "words": ["portal", "web app", "website", "web site", "front end", "frontend", "front-end", "console", "web ui", "single-page", "spa", "site", "dashboard"]},
+    {"id": "message_broker", "label": "Message broker or queue", "layer": "integration", "words": ["queue", "broker", "service bus", "event hub", "event grid", "kafka", "topic", "pub/sub", "message bus"]},
+    {"id": "rules_engine", "label": "Rules engine", "layer": "application", "words": ["rules engine", "rule engine", "decision engine", "decisioning"]},
+    {"id": "worker_job", "label": "Worker or job", "layer": "application", "words": ["worker", "job", "batch", "scheduler", "function app", "functions", "cron"]},
+    {"id": "api_service", "label": "API or backend service", "layer": "application", "words": ["api", "service", "backend", "back end", "orchestrator", "engine", "server", "microservice"]}
+  ],
+  "data_store_categories": [
+    {"id": "search_or_vector_index", "label": "Search or vector index", "words": ["vector", "search", "index", "embedding store"]},
+    {"id": "cache", "label": "Cache", "words": ["cache", "redis", "memcached"]},
+    {"id": "data_warehouse", "label": "Data warehouse", "words": ["warehouse", "synapse", "snowflake", "bigquery", "data lake", "lakehouse", "analytics store"]},
+    {"id": "object_storage", "label": "Object storage", "words": ["blob", "s3", "object storage", "file store", "file share", "bucket", "document store", "storage account"]},
+    {"id": "document_database", "label": "Document database", "words": ["cosmos", "mongodb", "document database", "dynamodb", "nosql", "firestore"]},
+    {"id": "relational_database", "label": "Relational database", "words": ["sql", "postgres", "postgresql", "mysql", "oracle", "relational", "database", "mariadb"]}
+  ],
+  "integration_categories": [
+    {"id": "payment_provider", "label": "Payment provider", "words": ["payment", "payments", "card processor", "acquirer", "stripe", "adyen", "paypal"]},
+    {"id": "cloud_platform_service", "label": "Cloud platform service", "words": ["azure", "aws", "amazon web services", "google cloud", "gcp", "openai", "cognitive services", "entra id", "active directory", "identity provider", "okta", "auth0"]},
+    {"id": "internal_legacy_system", "label": "Internal legacy system", "words": ["legacy", "mainframe", "in-house", "internal system", "system of record", "on-premise", "on-premises"]},
+    {"id": "partner_api", "label": "Partner API", "words": ["partner", "bureau", "agency", "provider api", "third-party api", "external api"]},
+    {"id": "external_saas", "label": "External SaaS", "words": ["saas", "crm", "ats", "applicant tracking", "salesforce", "workday", "servicenow", "email", "sms", "messaging", "calendar", "e-signature"]}
+  ],
+  "exposure": {
+    "_note": "Words in a sentence that names the entity. Checked in order: public, then admin, then internal.",
+    "public": ["internet-facing", "public", "internet", "customer-facing", "anonymous", "external users", "members of the public"],
+    "_public_people_note": "Outside people who use a front end. Counted only for front ends and admin UIs, never for back-end or AI parts, which are named in sentences about the people whose data they handle.",
+    "public_people": ["customers", "customer", "policyholders", "policyholder", "applicants", "applicant", "candidates", "candidate", "patients", "patient", "borrowers", "borrower"],
+    "admin": ["administrators", "administrator", "admin", "back-office", "back office", "operations staff"],
+    "internal": ["internal", "staff", "employees", "intranet", "private network", "private endpoint", "vnet", "not exposed"]
+  },
+  "classification": {
+    "_note": "Data classification (plan A4 section 5). Words in the data entity's name, its stated facts or a sentence that names it. Checked in order.",
+    "special_category": ["health", "medical", "diagnosis", "ethnicity", "ethnic origin", "religion", "religious", "biometric", "disability", "sexual orientation", "trade union", "genetic", "criminal"],
+    "payment_card": ["card number", "payment card", "pan", "cvv", "cardholder", "credit card", "debit card"],
+    "credentials": ["password", "credential", "credentials", "secret", "api key", "access token", "refresh token", "private key"],
+    "personal": ["personal data", "personal information", "pii", "name", "address", "email", "phone", "date of birth", "national insurance", "social security", "ssn", "passport", "employment history", "work history", "salary"],
+    "confidential_business": ["confidential", "commercially sensitive", "trade secret", "internal only", "pricing", "margin"],
+    "public": ["public information", "publicly available", "published"]
+  },
+  "authentication": ["oauth 2.0", "oauth2", "oauth", "openid connect", "oidc", "saml", "mutual tls", "mtls", "client certificate", "managed identity", "api key", "basic authentication", "bearer token", "jwt", "entra id", "single sign-on", "sso", "shared secret"],
+  "authorisation": ["role-based access", "rbac", "least privilege", "read-only", "scopes", "scope", "permissions", "access policy", "role"]
+}

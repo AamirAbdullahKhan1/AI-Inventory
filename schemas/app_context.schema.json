@@ -36,11 +36,12 @@
     "source_authority",
     "review",
     "rejected",
-    "x_reserved"
+    "x_reserved",
+    "report"
   ],
   "properties": {
     "schema_version": {
-      "const": "1.0"
+      "const": "2.0"
     },
     "application": {
       "type": "object",
@@ -94,7 +95,10 @@
           "type": "object"
         },
         "efficiency": {
-          "type": ["object", "null"]
+          "type": [
+            "object",
+            "null"
+          ]
         },
         "problems": {
           "type": "array",
@@ -474,6 +478,54 @@
           "type": "array"
         }
       }
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "summary",
+        "users_and_roles",
+        "end_to_end",
+        "component_inventory",
+        "data",
+        "integrations",
+        "security_requirements",
+        "security_observations",
+        "coverage",
+        "open_questions"
+      ],
+      "properties": {
+        "summary": {
+          "$ref": "#/$defs/report_section"
+        },
+        "users_and_roles": {
+          "$ref": "#/$defs/report_section"
+        },
+        "end_to_end": {
+          "$ref": "#/$defs/report_section"
+        },
+        "component_inventory": {
+          "$ref": "#/$defs/report_section"
+        },
+        "data": {
+          "$ref": "#/$defs/report_section"
+        },
+        "integrations": {
+          "$ref": "#/$defs/report_section"
+        },
+        "security_requirements": {
+          "$ref": "#/$defs/report_section"
+        },
+        "security_observations": {
+          "$ref": "#/$defs/report_section"
+        },
+        "coverage": {
+          "$ref": "#/$defs/report_section"
+        },
+        "open_questions": {
+          "$ref": "#/$defs/report_section"
+        }
+      }
     }
   },
   "$defs": {
@@ -844,6 +896,29 @@
         },
         "source": {
           "type": "string"
+        },
+        "data_carried": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "data_entity",
+              "unit_id",
+              "quote"
+            ],
+            "properties": {
+              "data_entity": {
+                "type": "string"
+              },
+              "unit_id": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },
@@ -1064,6 +1139,78 @@
             "string",
             "null"
           ]
+        }
+      }
+    },
+    "report_section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "title",
+        "text",
+        "items",
+        "missing"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sentence",
+              "sources"
+            ],
+            "properties": {
+              "sentence": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "what",
+              "doc_types"
+            ],
+            "properties": {
+              "what": {
+                "type": "string"
+              },
+              "doc_types": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       }
     }

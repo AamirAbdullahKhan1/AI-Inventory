@@ -95,5 +95,18 @@
     {"key": "security_observations", "label": "8. Security observations", "fed_by": ["HLD", "LLD", "API_SPEC", "DEPLOYMENT", "SECURITY_REQ", "AGENT_SPEC", "PENTEST"]},
     {"key": "coverage", "label": "9. Coverage of the documents", "fed_by": []},
     {"key": "open_questions", "label": "10. Missing information and open questions", "fed_by": []}
-  ]
+  ],
+  "report_sections": {
+    "_note": "The ten report sections (plan A4): which document types supply each one, so an empty section can say what to upload.",
+    "summary": {"title": "Summary", "doc_types": ["BRD", "PRD"]},
+    "users_and_roles": {"title": "Users and roles", "doc_types": ["BRD", "PRD", "FRD"]},
+    "end_to_end": {"title": "How the application works end to end", "doc_types": ["FRD", "HLD", "DIAGRAM"]},
+    "component_inventory": {"title": "Component inventory", "doc_types": ["HLD", "LLD", "AS_BUILT"]},
+    "data": {"title": "Data", "doc_types": ["DATA_MODEL", "DATA_POLICY", "DPIA", "NFR"]},
+    "integrations": {"title": "Integrations and external dependencies", "doc_types": ["HLD", "LLD", "API_SPEC"]},
+    "security_requirements": {"title": "Security, compliance and non-functional requirements", "doc_types": ["NFR", "SECURITY_REQ"]},
+    "security_observations": {"title": "Security observations", "doc_types": []},
+    "coverage": {"title": "Coverage of the documents", "doc_types": []},
+    "open_questions": {"title": "Missing information and open questions", "doc_types": []}
+  }
 }

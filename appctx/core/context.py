@@ -111,4 +111,6 @@ def build(results, meta, reviews, app, *, mode):
            "x_reserved": {"code_entities": [], "dependencies": [], "data_flows": [], "trust_boundaries": []}}
     from ..diagrams.generate import generate
     doc["diagrams"] = doc["diagrams"] + generate(doc)
+    from .report import build as build_report
+    doc["report"] = build_report(doc)
     return doc

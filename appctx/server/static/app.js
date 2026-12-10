@@ -5,7 +5,7 @@
 const AI_FIELDS = ["kind", "purpose", "model_or_provider", "hosting_or_region", "inputs", "data_sources", "outputs", "permitted_data",
   "data_classification", "permitted_actions", "prohibitions", "autonomy", "human_approval", "user_exposure", "failure_behaviour",
   "safeguards", "logging_and_monitoring", "owner", "undecided"];
-const state = { app: null, doc: null, tab: "overview", highlight: null, phase: "design", config: null, apps: [], dev: false,
+const state = { app: null, doc: null, tab: "summary", highlight: null, phase: "design", config: null, apps: [], dev: false,
   reviewMode: sessionStorage.getItem("reviewMode") === "1" };
 
 const $ = (id) => document.getElementById(id);
@@ -51,7 +51,7 @@ async function route() {
   const [head, ...rest] = hash.split("/").map((p) => decodeURIComponent(p));
   try {
     if (head === "new") { show_screen("new"); await openWizard(rest[0] || null); }
-    else if (head === "app" && rest[0]) { show_screen("results"); await openResults(rest[0], rest[1] || "overview"); }
+    else if (head === "app" && rest[0]) { show_screen("results"); await openResults(rest[0], rest[1] || "summary"); }
     else { show_screen("apps"); await renderApps(); }
   } catch (error) { $("main").append(el("p", { class: "notstated" }, error.message)); }
   $("main").focus({ preventScroll: true });
@@ -310,14 +310,20 @@ async function run(go, progress, limitBoxes, keep) {
 }
 
 // ---------- screen 3: results ----------
-const NAV = [["overview", "Overview"], ["ai", "AI inventory"], ["inventory", "Application inventory"], ["arch", "Architecture"],
-  ["issues", "Issues and questions"], ["sources", "Sources"], ["technical", "Export and technical details"]];
+// The ten report sections (plan A4), then the technical details. Old links (#/app/x/ai and so on) still land on their section.
+const NAV = [["summary", "1. Summary"], ["users", "2. Users and roles"], ["flow", "3. How it works end to end"],
+  ["inventory", "4. Component inventory"], ["data", "5. Data"], ["integrations", "6. Integrations"],
+  ["security", "7. Security and non-functional requirements"], ["observations", "8. Security observations"],
+  ["sources", "9. Coverage of the documents"], ["questions", "10. Missing information and open questions"],
+  ["technical", "Export and technical details"]];
+const OLD_TABS = { overview: "summary", ai: "inventory", arch: "flow", issues: "questions" };
 async function openResults(name, section) {
   if (state.app !== name || !state.doc) {
     state.app = name;
     state.doc = await api("GET", `applications/${enc(name)}/context`);
   }
-  state.tab = NAV.some((n) => n[0] === section) ? section : "overview";
+  section = OLD_TABS[section] || section;
+  state.tab = NAV.some((n) => n[0] === section) ? section : "summary";
   $("res-h").textContent = name;
   $("res-new").href = `#/new/${enc(name)}`;
   fill($("res-nav"), el("ul", null, NAV.map(([id, label]) => el("li", null,
@@ -332,13 +338,14 @@ async function loadResults() {
 function render() {
   const panel = $("panel");
   panel.setAttribute("aria-label", (NAV.find((t) => t[0] === state.tab) || [0, "Results"])[1]);
-  const views = { overview: summary, ai: aiView, inventory: inventoryView, arch: archView, issues: issuesView, sources: sourcesView, technical: technicalView };
+  const views = { summary: summaryView, users: usersView, flow: flowView, inventory: componentView, data: dataView, integrations: integrationsView,
+    security: securityView, observations: observationsView, sources: coverageView, questions: questionsView, technical: technicalView };
   fill(panel, el("h2", null, (NAV.find((t) => t[0] === state.tab) || [0, ""])[1]));
   Promise.resolve(views[state.tab](panel)).catch((error) => put(panel, el("p", { class: "notstated" }, error.message)));
 }
 function goToSource(point) {
   state.highlight = point;
-  location.hash = `#/app/${enc(state.app)}/sources`;
+  location.hash = `#/app/${enc(state.app)}/sources`;       // section 9 holds the source reader
 }
 
 // ---------- shared pieces ----------
@@ -413,12 +420,12 @@ function summary(panel) {
       badge(STATUS_WORDS[run.status] || run.status, run.status === "failed" ? "missing" : run.status === "complete" ? "stated" : "inferred", true)),
     el("p", { class: "muted" }, "Every item below links to the exact passage it came from. Nothing is confirmed until a reviewer confirms it (turn on Review mode)."),
     el("div", { class: "counts" },
-      tile(counts.ai_components || 0, "AI components", "ai"),
+      tile(counts.ai_components || 0, "AI components", "inventory"),
       tile((counts.components || 0) + (counts.data_stores || 0) + (counts.integrations || 0) + (counts.apis || 0), "components, data stores and integrations", "inventory"),
-      tile(counts.requirements || 0, "requirements", "inventory"),
-      tile(d.summary.relationships, "connections", "arch"),
-      tile(d.summary.conflicts, "conflicts between documents", "issues"),
-      tile(d.summary.gaps + (counts.open_decisions || 0), "gaps and open questions", "issues")),
+      tile(counts.requirements || 0, "requirements", "security"),
+      tile(d.summary.relationships, "connections", "flow"),
+      tile(d.summary.conflicts, "conflicts between documents", "questions"),
+      tile(d.summary.gaps + (counts.open_decisions || 0), "gaps and open questions", "questions")),
     run.problems.length ? el("div", { class: "warn" }, el("strong", null, "Parts of the documents could not be fully analysed"), el("ul", null, run.problems.map((p) => el("li", null, p)))) : null,
     run.review_reasons.length ? el("div", { class: "note" }, el("strong", null, "Worth a reviewer's look: "), run.review_reasons.join("; ") + ".") : null,
     run.diff ? el("div", null, el("h3", null, "Changes since the previous analysis"),
@@ -674,6 +681,148 @@ function jsonContent() {
   });
   const copy = el("button", { type: "button", onclick: async () => { await navigator.clipboard.writeText(text); copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy"), 1500); } }, "Copy");
   return [el("div", { class: "row" }, search, copy), found, out];
+}
+
+
+// ---------- the ten report sections ----------
+// Every sentence below is the report's own templated text; the counts of its sources are shown, never new wording.
+const section = (key) => state.doc.report[key];
+const byId = (id) => ["components", "ai_components", "data_stores", "data_entities", "integrations", "apis", "actors", "workflows", "requirements"]
+  .map((k) => state.doc[k].find((e) => e.id === id)).find(Boolean);
+function sentences(lines) {
+  return lines.length ? el("ul", { class: "report-lines" }, lines.map((l) => el("li", null, l.sentence,
+    el("span", { class: "muted", title: l.sources.join(", ") }, ` (${l.sources.length} source${l.sources.length === 1 ? "" : "s"})`)))) : null;
+}
+function missingNote(key) {
+  const m = section(key).missing;
+  return m.length ? el("div", { class: "note" }, m.map((x) => el("p", null, x.what,
+    x.doc_types.length ? ` Documents that would supply it: ${x.doc_types.join(", ")}.` : ""))) : null;
+}
+function factCell(f) {
+  if (!f || f.value === null || f.value === undefined || f.value === "unknown") return el("span", { class: "notstated" }, f && f.value === "unknown" ? "Unknown (review)" : "Not stated");
+  const shown = Array.isArray(f.value) ? f.value.join(", ") : String(f.label || f.value).replace(/_/g, " ");
+  return el("span", null, shown, " ", badge(f.status), f.rule ? el("div", { class: "muted" }, "rule: " + f.rule) : null,
+    f.quote ? el("div", { class: "muted" }, `"${f.quote}"`) : null);
+}
+function entityDetails(e, fields) {
+  return el("details", { class: "item" }, el("summary", null, el("strong", null, (e.authored_id ? e.authored_id + " " : "") + (e.display_name || e.name))),
+    reviewButtons("entity", e.id, e.review),
+    el("div", { class: "muted" }, "Named in: ", (e.claims.name || []).flatMap((c) => c.evidence).slice(0, 1).map(quoteBox)),
+    table(["Field", "Value", "How we know", "Quote", ""], claimRows(e, fields)));
+}
+function summaryView(panel) {
+  put(panel, sentences(section("summary").text));
+  summary(panel);
+}
+function usersView(panel) {
+  const s = section("users_and_roles");
+  put(panel, sentences(s.text), missingNote("users_and_roles"));
+  for (const item of s.items) {
+    const actor = byId(item.ref);
+    put(panel, el("div", { class: "item" }, el("header", null, el("strong", null, item.name), actor ? reviewButtons("entity", actor.id, actor.review) : null),
+      item.can_do.length ? [el("h4", null, "What this role does"), el("ul", null, item.can_do.map((d) => el("li", null, d.value, d.quote && d.quote !== d.value ? el("div", { class: "muted" }, `"${d.quote}"`) : null)))] : el("p", { class: "notstated" }, "No responsibilities stated."),
+      item.approves_ai_output.length || item.approves.length ? [el("h4", null, "What this role approves"), el("ul", null,
+        item.approves_ai_output.map((a) => el("li", null, `${a.ai_component_name}: `, el("span", { class: "muted" }, `"${a.quote}"`))),
+        item.approves.map((a) => el("li", null, `${a.target_name} `, badge(a.status), a.quote ? el("div", { class: "muted" }, `"${a.quote}"`) : null)))] : null,
+      item.workflow_steps.length ? [el("h4", null, "Workflow steps"), el("ul", null, item.workflow_steps.map((w) => el("li", null, `${w.workflow_name}: `, el("span", { class: "muted" }, `"${w.quote}"`))))] : null,
+      actor ? el("details", null, el("summary", null, "Facts and quotes"), table(["Field", "Value", "How we know", "Quote", ""], claimRows(actor, ["responsibilities"]))) : null));
+  }
+}
+async function flowView(panel) {
+  const s = section("end_to_end");
+  put(panel, missingNote("end_to_end"));
+  for (const flow of s.items) {
+    if (flow.kind === "workflow") {
+      put(panel, el("div", { class: "item" }, el("header", null, el("strong", null, "Workflow: " + flow.name)),
+        el("ol", null, flow.steps.map((st) => el("li", null, st.kind !== "step" ? badge(st.kind, st.kind === "exception" ? "inferred" : "muted") : null, " ", st.text, " ", badge(st.status),
+          st.connections_not_described.map(([a, b]) => el("div", { class: "notstated" },
+            `The connection between ${(byId(a) || {}).name || a} and ${(byId(b) || {}).name || b} is not described.`)))))));
+    } else {
+      const name = (id) => { const e = byId(id); return e ? (e.display_name || e.name) : id; };
+      put(panel, el("div", { class: "item" }, el("header", null, el("strong", null, flow.name)),
+        el("ol", null, flow.steps.map((st) => { const rel = state.doc.relationships.find((r) => r.id === st.relationship);
+          return el("li", null, `${name(st.from)} ${st.relation.replace(/_/g, " ")} ${name(st.to)}`, " ", badge(st.status),
+            st.data_carried.length ? el("span", { class: "muted" }, " carries " + st.data_carried.map(name).join(", ")) : null,
+            rel && rel.evidence.length ? el("details", null, el("summary", null, "Quote"), rel.evidence.slice(0, 2).map(quoteBox)) : null); }))));
+    }
+  }
+  const holder = el("div", null, el("h3", null, "Architecture diagrams"));
+  put(panel, holder);
+  await archView(holder);
+}
+function componentView(panel) {
+  const s = section("component_inventory"), d = state.doc;
+  put(panel, sentences(s.text), missingNote("component_inventory"));
+  const app = (s.items.find((g) => g.group === "application_inventory") || { items: [] }).items;
+  if (app.length) put(panel, el("h3", null, "Application inventory"),
+    table(["Name", "Type", "Category", "Layer", "Exposure", "Owner"], app.map((i) => el("tr", null, el("td", null, i.name), el("td", null, i.type.replace(/_/g, " ")),
+      el("td", null, factCell(i.category)), el("td", null, i.layer || el("span", { class: "notstated" }, "not stated")), el("td", null, factCell(i.exposure)), el("td", null, factCell(i.owner))))),
+    el("details", null, el("summary", null, "Facts and quotes for each item"), d.components.map((e) => entityDetails(e, ["category", "exposure", "entry_points", "purpose", "owner", "technology"])),
+      d.data_stores.map((e) => entityDetails(e, ["category", "purpose", "contents", "retention", "technology", "data_classification"]))));
+  const ai = (s.items.find((g) => g.group === "ai_inventory") || { items: [] }).items;
+  if (ai.length) put(panel, el("h3", null, "AI inventory"),
+    table(["Name", "Kind", "Exposure", "Owner", "Governance fields stated"], ai.map((i) => el("tr", null, el("td", null, i.name), el("td", null, factCell(i.kind)),
+      el("td", null, factCell(i.exposure)), el("td", null, factCell(i.owner)), el("td", null, `${i.governance_fields_stated} of 18`)))));
+  const holder = el("div", null);
+  put(panel, holder);
+  aiView(holder);
+}
+function dataView(panel) {
+  const s = section("data"), d = state.doc;
+  put(panel, missingNote("data"));
+  if (s.items.length) put(panel, table(["Name", "Type", "Classification", "Retention", "Carried by"], s.items.map((i) => el("tr", null, el("td", null, i.name),
+    el("td", null, i.type.replace(/_/g, " ")), el("td", null, factCell(i.classification)), el("td", null, factCell(i.retention)),
+    el("td", null, (i.carried_by || []).length ? `${i.carried_by.length} connection(s)` : "")))),
+    el("p", { class: "muted" }, "Classification is one of: personal, special category, payment card, credentials, confidential business, public. Only a stated or rule-inferred value is shown."),
+    d.data_entities.map((e) => entityDetails(e, ["classification", "attributes", "retention", "stores"])));
+}
+function integrationsView(panel) {
+  const s = section("integrations"), d = state.doc;
+  put(panel, missingNote("integrations"));
+  const interfaces = s.items.filter((i) => i.ref && i.type);
+  if (interfaces.length) put(panel, table(["Name", "Category", "Protocol", "Authentication", "Authorisation", "Direction", "Data exchanged"],
+    interfaces.map((i) => el("tr", null, el("td", null, i.name), el("td", null, i.category ? factCell(i.category) : "API"), el("td", null, factCell(i.protocol)),
+      el("td", null, factCell(i.authentication)), el("td", null, factCell(i.authorisation)), el("td", null, factCell(i.direction)),
+      el("td", null, i.data_exchanged.map((x) => (byId(x) || {}).name || x).join(", "))))));
+  const providers = s.items.filter((i) => i.kind === "ai_model_provider"), idps = s.items.filter((i) => i.kind === "identity_provider");
+  if (providers.length) put(panel, el("h3", null, "AI models and providers"), el("ul", null, providers.map((p) => el("li", null, p.value, el("span", { class: "muted" }, " used by " + p.used_by.map((x) => (byId(x) || {}).name || x).join(", "))))));
+  if (idps.length) put(panel, el("h3", null, "Identity providers"), el("ul", null, idps.map((p) => el("li", null, p.name))));
+  put(panel, el("details", null, el("summary", null, "Facts and quotes for each integration"),
+    d.integrations.map((e) => entityDetails(e, ["category", "purpose", "protocol", "authentication", "authorisation", "direction", "owner"])),
+    d.apis.map((e) => entityDetails(e, ["method", "path", "purpose", "authentication", "authorisation"]))));
+}
+function securityView(panel) {
+  const s = section("security_requirements"), d = state.doc;
+  put(panel, sentences(s.text), missingNote("security_requirements"));
+  for (const group of s.items) {
+    put(panel, el("h3", null, group.group.replace(/_/g, "-").replace(/^./, (c) => c.toUpperCase()) + " requirements"),
+      table(["ID", "Requirement", "Modality", "Polarity", "Metric"], group.items.map((r) => el("tr", null, el("td", null, r.authored_id || ""), el("td", null, r.text),
+        el("td", null, factCell(r.modality)), el("td", null, factCell(r.polarity)),
+        el("td", null, r.metric.value ? `${r.metric.value.name || ""} ${r.metric.value.operator} ${r.metric.value.value} ${r.metric.value.unit || ""}` : "")))));
+  }
+  const holder = el("details", null, el("summary", null, `All features, requirements, business rules and workflows (${d.requirements.length} requirements)`));
+  put(panel, holder);
+  featuresView(holder);
+}
+function observationsView(panel) {
+  put(panel, sentences(section("security_observations").text), missingNote("security_observations"));
+}
+async function coverageView(panel) {
+  put(panel, sentences(section("coverage").text));
+  await sourcesView(panel);
+}
+function questionsView(panel) {
+  const s = section("open_questions");
+  const kinds = { conflict: "Conflicts", gap: "Not stated", open_decision: "Open decisions", unverified_relationship: "Unconfirmed connections",
+    unknown_category: "Unknown categories", missing_document: "Missing documents" };
+  put(panel, el("p", { class: "muted" }, `${s.items.length} question(s). Each one can be answered later in the questionnaire.`), missingNote("open_questions"));
+  for (const [kind, label] of Object.entries(kinds)) {
+    const items = s.items.filter((i) => i.kind === kind);
+    if (items.length) put(panel, el("h3", null, `${label} (${items.length})`), el("ul", null, items.map((i) => el("li", null, i.question))));
+  }
+  const holder = el("details", null, el("summary", null, "Conflicts, gaps and open decisions with their quotes"));
+  put(panel, holder);
+  issuesView(holder);
 }
 
 // ---------- wiring ----------

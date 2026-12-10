@@ -78,7 +78,38 @@ def check(doc, index):
         for key, entry in diagram["element_map"].items():
             for point in entry.get("evidence", []):
                 expect(check_point(point, index) is None, diagram["id"], f"diagram evidence: {check_point(point, index)}")
+    check_report(doc, index, entity_ids, expect)
     return {"checks": count, "failures": failures, "passed": not failures}
+
+
+def check_report(doc, index, entity_ids, expect):
+    """Every report sentence is templated over known facts: it has sources, and each source and reference exists."""
+    by_type = {e["id"]: e["type"] for e in all_entities(doc)}
+    known = set(entity_ids) | {r["id"] for r in doc["relationships"]} | {r["id"] for r in doc["conflicts"]} |         {r["id"] for r in doc["gaps"]} | {r["id"] for r in doc["merge_suggestions"]} | set(index.units) |         {s["artifact_id"] for s in doc["sources"]} | {element for _, element in index.diagram_labels}
+    for rel in doc["relationships"]:
+        for item in rel.get("data_carried", []):
+            unit = index.units.get(item["unit_id"])
+            expect(by_type.get(item["data_entity"]) == "data_entity", rel["id"], "data_carried names an unknown data entity")
+            expect(unit is not None and item["quote"].casefold() in unit["text"].casefold(), rel["id"],
+                   "data_carried quote is not in its unit")
+    for key, section in doc.get("report", {}).items():
+        where = f"report.{key}"
+        expect(bool(section["items"] or section["text"] or section["missing"]), where, "an empty section must say what is missing")
+        for line in section["text"]:
+            expect(bool(line["sources"]), where, f"sentence without sources: '{line['sentence'][:50]}'")
+            for source in line["sources"]:
+                expect(source in known, where, f"sentence source {source} does not exist")
+        for item in walk_items(section["items"]):
+            ref = item.get("ref")
+            expect(ref is None or ref in known, where, f"item reference {ref} does not exist")
+
+
+def walk_items(items):
+    for item in items:
+        yield item
+        for child_key in ("items", "steps"):
+            if isinstance(item.get(child_key), list):
+                yield from walk_items([c for c in item[child_key] if isinstance(c, dict)])
 
 
 def check_point(point, index):

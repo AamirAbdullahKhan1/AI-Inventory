@@ -1,6 +1,6 @@
 """Shared vocabulary: entity types, fields, relations. One place, so passes, schema and export agree."""
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "2.0"
 
 ENTITY_TYPES = ("component", "data_store", "data_entity", "integration", "api", "actor", "ai_component", "feature", "workflow")
 AI_KINDS = ("llm", "prompt", "rag", "embedding_model", "vector_db", "agent", "mcp_server", "tool", "guardrail",

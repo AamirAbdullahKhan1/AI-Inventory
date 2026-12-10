@@ -73,6 +73,31 @@ that opens with a known data entity or store and states a retention period is a 
 replay: Case 1 recall 0.979, precision 0.825; Case 2 recall 0.985, precision 0.849; conflicts 4/4 in both. The remaining precision
 loss is mostly AI fields the documents do state but the keys do not list, and Case 2 diagram connectors without labels.
 
+**M6 (taxonomy, threat-model fields, ten-section report, schema 2.0).** The admission rules and one-name-one-type of plan A5 landed
+in the accuracy round; this milestone adds the rest. Decisions:
+- The closed taxonomy (`config/taxonomy.json`, versioned) is applied by rule from words in an entity's name, then its stated facts,
+  not by the model. The plan said the model picks from the list; doing it in code keeps the prompts, and so every cached answer,
+  unchanged, and the result is reproducible. No word means `unknown`: a `missing` category claim that is a question in section 10.
+- `exposure` is read only for front ends, admin UIs, gateways and AI components; people words ("customers", "candidates") count only
+  for front ends, because back-end and AI parts are named in sentences about the people whose data they handle. An AI component
+  also takes the exposure of a front end that its stated user exposure names.
+- `authentication`/`authorisation` on interfaces: a mechanism word in a sentence naming the interface, outside the interface's own
+  name (an identity provider called "... ID" is not thereby authenticated). `classification` on data entities, `entry_points`
+  and `data_carried` on relationships are rule-derived; nothing is guessed. `data_carried` is empty in Cases 1 and 2 because no
+  relationship sentence there names a data entity.
+- `report` (sections 1 to 10) is built in `appctx/core/report.py` from the verified export: templated sentences, each with the IDs
+  it came from. An empty section names the document types that would fill it (`config/phases.json`, `report_sections`).
+  Section 8 says the rule catalogue (A7, milestone m7) is not evaluated yet. `selfcheck` checks every sentence's sources, every
+  item reference, empty sections and `data_carried`.
+- Schema 2.0: `report` is required; `data_carried` is allowed on relationships. The Results navigation is the ten sections plus
+  "Export and technical details"; old links (overview, ai, arch, issues) land on their section, and every earlier view is kept
+  inside a section (AI components and the inventory details in 4, diagrams in 3, features and requirements in 7, conflicts,
+  gaps and open decisions in 10, the source reader in 9).
+- One name with two types remains in Case 1: "Adjuster Workbench" is a component and also a feature. Both are in the answer key; the
+  merge step already lists it as a review item (`category_merge`), so it is kept, not merged.
+Eval unchanged by replay: Case 1 recall 0.979, precision 0.825 (features 1.0, requirements 0.96, data entities 1.0); Case 2 recall
+0.985, precision 0.849. Replays identical; selfcheck 0 failures.
+
 **Next:** M6 (taxonomy, admission rules, one entity one type, the ten-section `report` view). Case 2 runs live only when the user says so.
 
 **Known problems:**
