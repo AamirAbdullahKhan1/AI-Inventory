@@ -6,7 +6,7 @@ import traceback
 from ..extract import features, passes, relations, sections as sectioning, tables, verify
 from ..model import Gateway, ModelError, ModelMiss
 from ..resolve.diagram_merge import merge_diagrams
-from ..resolve import admission, taxonomy, analyse, conflicts as find_conflicts, gaps as find_gaps, merge
+from ..resolve import admission, glossary, taxonomy, analyse, conflicts as find_conflicts, gaps as find_gaps, merge
 from . import ids
 
 STATUS_ORDER = ("failed", "partial", "needs_review", "complete")
@@ -92,6 +92,8 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         ledger = store.ledger(item["artifact_id"])
         ledgers.append(ledger)
     index = verify.Index(ledgers)
+    terms = glossary.build([l for l in ledgers if l["artifact"].get("role") == "document"], index)   # before extraction, by rules
+    log(f"glossary: {len(terms)} line(s) from all documents")
     log(f"{len(latest)} file(s) to process in mode '{provider.mode}'")
     modeled = provider.mode != "off"
     for item, ledger in zip(latest, ledgers):
@@ -147,13 +149,18 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
                     kept["sources"] = sorted(set(kept["sources"]) | set(rel["sources"]))
     diagram_records, diagram_conflicts = merge_diagrams(app["name"], ledgers, entities, all_relationships,
                                                          {e["id"]: e["name"] for e in entities.values()})
-    admitted_out, admission_notes, moved = admission.apply(app["name"], entities, all_relationships, suggestions, index, ledgers, excluded)
+    admitted_out, admission_notes, moved, unattached = admission.apply(app["name"], entities, all_relationships, suggestions, index, ledgers, excluded, terms)
     for note in admission_notes:
         log(note)
     diagram_conflicts = [dict(c, entity=moved.get(c["entity"], c["entity"])) for c in diagram_conflicts
                          if moved.get(c["entity"], c["entity"]) in entities]
     for note in taxonomy.apply(entities, all_relationships, index, excluded):        # categories and threat-model fields
         log(note)
+    from ..resolve import inherit, search
+    for note in inherit.apply(entities, all_relationships, index):                 # tools from agents, entries from registers
+        log(note)
+    filled = search.search(gateway, entities, index, ledgers, excluded, log)     # every document, before a field is a gap
+    log(f"search of every document filled {filled} field(s)")
     ordered = sorted(entities.values(), key=lambda e: (e["type"], e["name"].casefold(), e["id"]))
     rejected = [r for doc in docs for r in doc.rejected] + admitted_out
     failures = [dict(f, artifact_id=doc.aid) for doc in docs for f in doc.failed_sections]
@@ -165,8 +172,14 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
                                 "no_entities_extracted" if modeled else "parsed")
     for number, entity in enumerate(ordered):
         entity.pop("_name_unit", None)
-    conflict_rows = find_conflicts(entities, index) + diagram_conflicts
-    gap_rows = find_gaps(entities, index)
+    from ..resolve.checking import check_conflicts
+    loose = {u["id"]: dict(u, aliases=[], review=ids.review()) for u in unattached}       # compared, never shown as entities
+    conflict_rows, unconfirmed = check_conflicts(gateway, find_conflicts({**entities, **loose}, index), log)
+    conflict_rows += [dict(c, verification=None) for c in diagram_conflicts]
+    rejected += [{"artifact_id": c["sides"][0]["artifact_id"], "proposal": {"conflict": c["entity_name"], "field": c["field"],
+                  "values": [s["value"] for s in c["sides"]]}, "reason": "conflict check: " + c["verification"]["reason"],
+                  "source_unit": c["sides"][0]["unit_id"]} for c in unconfirmed]
+    gap_rows = find_gaps(entities, index, all_relationships.values())
     sources = [{"artifact_id": i["artifact_id"], "filename": i["filename"], "logical_name": i["logical_name"],
                 "revision": i["revision"], "role": i["role"], "status": file_status.get(i["artifact_id"], "parsed")}
                for i in latest]
@@ -184,6 +197,9 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         problems.append(f"{len(failures)} region(s) could not be analysed ({'; '.join(reasons)})")
     if gateway.stop_reason:
         problems.append(gateway.stop_reason)
+    if gateway.misses:
+        problems.append(f"replay: {len(gateway.misses)} request(s) had no recorded answer and were not analysed "
+                        "(the documents or the engine changed since they were recorded; nothing was sent)")
     if any(c["unprocessed_share"] > 0.3 for c in coverages):
         problems.append("more than 30% of body units were not processed")
     if any(c["regions_not_read"] or c["pages_unread"] for c in coverages if any(
@@ -202,7 +218,7 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         review_reasons.append("composed names")
     status = "partial" if problems else "needs_review" if review_reasons else "complete"
     results = {"entities": ordered, "relationships": rel_rows, "conflicts": conflict_rows + suggestion_rows, "gaps": gap_rows,
-              "diagrams": diagram_records, "rejected": [dict(r, id=f"x{n}") for n, r in enumerate(rejected)]}
+              "diagrams": diagram_records, "glossary": terms, "unattached_facts": unattached, "rejected": [dict(r, id=f"x{n}") for n, r in enumerate(rejected)]}
     meta = {"as_of": as_of.isoformat(), "usage": gateway.usage.snapshot(),
             "efficiency": efficiency(gateway.usage, ledgers, monotonic() - started), "coverage": coverages, "sources": sources,
             "source_authority": {"records": authority_records, "excluded": dropped},

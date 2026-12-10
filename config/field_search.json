@@ -1,0 +1,13 @@
+{
+  "_about": "Before a required field becomes a gap, every passage of every document that names the thing (or an alias) is searched for the field's words. Each field: what it means (shown to the model) and the words that suggest a passage states it (a trailing * matches any ending).",
+  "owner": {"means": "the team or person that owns it or is accountable for it",
+            "words": ["owned by", "owner", "owns", "accountable", "responsible for", "maintained by", "managed by", "run by", "operated by", "custodian", "steward"]},
+  "human_approval": {"means": "where a person reviews, approves or signs off its output or action before it takes effect, or a statement that no approval is needed",
+                     "words": ["approves", "approved", "approval", "approve", "reviews", "reviewed", "review", "signs off", "sign-off", "sign off", "confirms before", "confirm before", "human in the loop", "human-in-the-loop", "checked by", "accepts or rejects", "override", "without human", "automatically"]},
+  "permitted_data": {"means": "which data it may access, see or use, or the data it is limited to",
+                     "words": ["may access", "can access", "has access to", "access to", "can see", "may see", "only uses", "uses only", "limited to", "restricted to", "may read", "can read", "reads", "is given", "receives", "sees", "permitted data", "allowed data", "not allowed to", "must not access", "never sees", "no access to"]},
+  "protocol": {"means": "the protocol or interface style used to exchange data (for example REST, SOAP, SFTP, a message queue)",
+               "words": ["protocol", "rest", "soap", "sftp", "api", "interface", "over", "queue", "webhook", "file", "grpc", "edi", "message"]},
+  "authentication": {"means": "how it proves its identity or is authenticated (for example API key, OAuth 2.0, certificate, managed identity)",
+                     "words": ["authenticat*", "api key", "oauth", "certificate", "mutual tls", "mtls", "managed identity", "token", "credential", "secret", "signed", "sso", "openid", "saml"]}
+}

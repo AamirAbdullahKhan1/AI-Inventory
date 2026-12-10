@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS conflicts(id TEXT NOT NULL, run_id TEXT NOT NULL, app
 CREATE TABLE IF NOT EXISTS gaps(id TEXT NOT NULL, run_id TEXT NOT NULL, application_id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(run_id, id));
 CREATE TABLE IF NOT EXISTS diagrams(id TEXT NOT NULL, run_id TEXT NOT NULL, application_id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(run_id, id));
 CREATE TABLE IF NOT EXISTS rejected(id TEXT NOT NULL, run_id TEXT NOT NULL, application_id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(run_id, id));
+CREATE TABLE IF NOT EXISTS result_lists(run_id TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(run_id, name));
 CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY AUTOINCREMENT, application_id TEXT NOT NULL, target_kind TEXT NOT NULL,
   target_id TEXT NOT NULL, fingerprint TEXT NOT NULL, decision TEXT NOT NULL, reason TEXT NOT NULL, reviewer TEXT NOT NULL,
   at TEXT NOT NULL, edit TEXT);
@@ -200,6 +201,8 @@ class Store:
         return stale
 
     # run results -------------------------------------------------------------------------------------------
+    LISTS = ("glossary", "unattached_facts")      # whole lists kept per run (older runs simply have none)
+
     def save_results(self, run_id, app_id, results):
         with self.write() as db:
             for entity in results["entities"]:
@@ -212,6 +215,8 @@ class Store:
                 for number, row in enumerate(results.get(table, [])):
                     key = row.get("id") or f"{table[:1]}{number}"
                     db.execute(f"INSERT OR REPLACE INTO {table} VALUES(?,?,?,?)", (key, run_id, app_id, json.dumps(row)))
+            for name in self.LISTS:
+                db.execute("INSERT OR REPLACE INTO result_lists VALUES(?,?,?)", (run_id, name, json.dumps(results.get(name, []))))
 
     def load_results(self, run_id):
         out = {"entities": []}
@@ -225,6 +230,8 @@ class Store:
                 out["entities"].append(entity)
             for table in ("relationships", "conflicts", "gaps", "diagrams", "rejected"):
                 out[table] = [json.loads(r[0]) for r in db.execute(f"SELECT data FROM {table} WHERE run_id=? ORDER BY rowid", (run_id,))]
+            for r in db.execute("SELECT name, data FROM result_lists WHERE run_id=?", (run_id,)):
+                out[r["name"]] = json.loads(r["data"])
         return out
 
     # reviews ------------------------------------------------------------------------------------------------
@@ -300,7 +307,7 @@ class Store:
     # deletion -----------------------------------------------------------------------------------------------
     def delete_run(self, run_id):
         with self.write() as db:
-            for table in ("claims", "entities", "relationships", "conflicts", "gaps", "diagrams", "rejected"):
+            for table in ("claims", "entities", "relationships", "conflicts", "gaps", "diagrams", "rejected", "result_lists"):
                 db.execute(f"DELETE FROM {table} WHERE run_id=?", (run_id,))
             db.execute("DELETE FROM run_events WHERE run_id=?", (run_id,))
             db.execute("DELETE FROM runs WHERE id=?", (run_id,))

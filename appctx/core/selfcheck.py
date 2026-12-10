@@ -69,15 +69,27 @@ def check(doc, index):
             expect(check_point(point, index) is None, rel["id"], f"relationship evidence: {check_point(point, index)}")
         expect(rel["status"] != "stated" or rel["check"]["outcome"] == "pass", rel["id"],
                "a stated relationship must have passed its checks")
+    loose_ids = set()
+    for fact in doc.get("unattached_facts", []):
+        loose_ids.add(fact["id"])
+        for field, claims in fact["claims"].items():
+            for item in claims:
+                check_claim(item, f"unattached {fact['name']}.{field}", index, expect, field)
     for row in doc["conflicts"]:
         for side in row["sides"]:
             for point in side["evidence"]:
                 expect(check_point(point, index) is None, row["id"], f"conflict evidence: {check_point(point, index)}")
-        expect(row["entity"] in entity_ids, row["id"], "conflict names an unknown entity")
+        expect(row["entity"] in entity_ids | loose_ids, row["id"], "conflict names an unknown entity")
     for row in doc["gaps"]:
         expect(row["entity"] in entity_ids, row["id"], "gap names an unknown entity")
         for point in row["evidence"]:
             expect(check_point(point, index) is None, row["id"], f"gap evidence: {check_point(point, index)}")
+    for line in doc.get("glossary", []):
+        for point in line["evidence"]:
+            expect(check_point(point, index) is None, line["id"], f"glossary evidence: {check_point(point, index)}")
+        quoted = " ".join(p["quote"] for p in line["evidence"])
+        expect(verify.squash(line["term"]) in verify.squash(quoted) and verify.squash(line["meaning"]) in verify.squash(quoted),
+               line["id"], "a glossary line must be in its quote")
     for row in doc["merge_suggestions"]:
         expect(all(e in entity_ids for e in row["entities"]), row["id"], "merge suggestion names an unknown entity")
     for diagram in doc["diagrams"]:
@@ -88,7 +100,18 @@ def check(doc, index):
             for point in entry.get("evidence", []):
                 expect(check_point(point, index) is None, diagram["id"], f"diagram evidence: {check_point(point, index)}")
     check_report(doc, index, entity_ids, expect)
-    return {"checks": count, "failures": failures, "passed": not failures}
+    return {"checks": count, "failures": failures, "passed": not failures, "warnings": warnings(doc)}
+
+
+def warnings(doc):
+    """Signs of a reading problem that do not make the file wrong, only incomplete. Shown with the run, never fail it."""
+    out = []
+    ai = doc["ai_components"]
+    without_kind = [e["name"] for e in ai if not any(c["status"] in ("stated", "inferred") for c in e["claims"].get("kind", []))]
+    if ai and len(without_kind) * 2 > len(ai):
+        out.append(f"{len(without_kind)} of {len(ai)} AI components have no kind; an AI register may not have been read "
+                   "(for example a table with one column per component)")
+    return out
 
 
 def check_report(doc, index, entity_ids, expect):

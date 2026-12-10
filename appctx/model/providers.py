@@ -317,8 +317,17 @@ class Gateway:
         self.concurrency = concurrency
         self.deadline = monotonic() + deadline_seconds
         self.stop_reason = None
+        self.misses = []              # replay requests with no recorded answer (never sent; their regions are listed)
         if hasattr(provider, "before_send"):
             provider.before_send = self.budget.charge   # charged only when a request really leaves, never on cache hits
+
+    def tolerated_miss(self, outcome):
+        """A replay with no recorded answer for a request (because the request changed) is recorded and its region is left
+        unanalysed, so a replay of older answers still finishes. A fake miss stays an error: scripts must be complete."""
+        if isinstance(outcome, ModelMiss) and getattr(self.provider, "mode", None) == "replay":
+            self.misses.append(str(outcome)[:160])
+            return True
+        return False
 
     def one(self, request):
         if monotonic() > self.deadline:

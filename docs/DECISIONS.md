@@ -250,3 +250,49 @@ cut off and no region was left unread. But 0 of the FRD's 2,622 units kept a rec
 ("Draft / Sent / ...") under a Status column was taken as the FRD's own status, so the whole document was excluded as a draft.
 Case 6: four pictures inside the DOCX files, one scanned PDF page and the two picture uploads were not read.
 
+## Round 3 Part A: accuracy across documents
+
+- **Document status from tables (found by the Case 5 baseline).** A "Status" cell now states the document's status only in a
+  document-control table at the front of the document. A status column of a table with several rows (revision history, a
+  requirement or field table) gives each row its own status, and only an excluded row is listed. A cell listing values
+  ("Draft / Sent / Paid") is not a status. Before, such a cell excluded the whole 44-page FRD as a draft. Replaying the same
+  recorded answers moved Case 5 recall from 0.641 to 0.94.
+- **A1 glossary.** Built by rules from every document before extraction: "Full Name (ABBR)", "ABBR (Full Name)", "ABBR = ...",
+  Term/Meaning tables (headers in config/tables.json), "formerly", "previously" and "also known as". An abbreviation needs
+  the initials of the full name. Each line keeps the words it came from. Resolution uses it, so an abbreviation or old name
+  used alone in another document is the same entity, and an entity proposed only by its abbreviation learns its full name.
+  The glossary is in the results (`glossary`) and the self-check confirms each line is in its quote.
+- **A2 search before a gap.** Before a required AI or integration field becomes a gap, every unit of every document that
+  names the thing or an alias is searched for the field's words (config/field_search.json). One match with one value is
+  settled by rule. Otherwise up to four passages per field go to one small model call per thing, and the answer is kept only
+  if its quote is in the passage and its value is in the quote. A gap's note says which documents were searched, and whether
+  "the documents don't say" or "the engine isn't sure".
+- **A3 inheritance.** A tool inherits owner and human approval from the agent(s) that invoke it, when all of them agree and
+  the tool states none. An entry of a register inherits an owner stated for the whole register in its section. Inherited
+  values are `inferred`, with the rule, a reason naming the parent, and the parent's evidence.
+- **A4 attributes before conflicts.** Integration values are filed by the attribute they name (config/integration_attributes.json):
+  protocol, transport security (recorded, never compared) and authentication. Mutual TLS compares only as authentication. A
+  more specific value ("OAuth 2.0 client credentials" against "OAuth 2.0") is not a conflict. A value outside the taxonomy is
+  compared only with other such values. Each candidate conflict between two documents then gets one small model check
+  ("same attribute of the same thing, and do they disagree?"). The verdict is kept on the conflict as `verification`; a
+  conflict the check rejects is listed under rejected proposals. Without an answer (replay, model off), the conflict stays,
+  marked not checked.
+- **A5 values of rejected proposals.** A rejected component, store, integration, AI component or data entity gives its
+  stated values to the kept entity with the same name or alias (or whose name contains it). Otherwise they stay in
+  `unattached_facts`, which conflict detection still compares. Requirements, rules, features and workflows are left out:
+  their fields are readings of their own sentence, which stays listed with the rejected proposal.
+- **A6 registers with one column per entity.** Read by column when the header row names the entities and the first column
+  names the fields (corner labels in config). Without a typed heading, a kind row naming AI kinds makes it an AI register.
+  The self-check warns (without failing) when more than half the AI components have no kind.
+- **A7 gap severity.** Critical: an agent or tool that writes or acts, with no stated human approval, or an AI component that
+  touches personal data, with no stated permitted data. High: a missing owner, or integration authentication. Low: protocol.
+  Medium: the rest. Gaps are sorted by severity. The report and UI lead with critical and high gaps and label every gap
+  "the documents don't say" or "the engine isn't sure".
+- **A8 eval.** Reads `not_entities`, `not_open_decisions`, `source` (picture-only recall), `integration_fields_stated`, and
+  prints `trust_boundaries` and `image_checks` as a manual checklist. Sections a key leaves out are scored as empty.
+- **Replay.** A replay request with no recorded answer (because the documents or the engine changed) is now a region not
+  analysed, listed as a problem, so the run is `partial` instead of failing. Nothing is ever sent. Fake-mode misses stay errors.
+- New result lists (`glossary`, `unattached_facts`) are stored per run in `result_lists`. The schema stays 2.0: every
+  addition is optional.
+- Cases 1 and 2 replay unchanged: 0.979 / 0.825 and 0.985 / 0.849. Tests in tests/ name no test-pack entity.
+

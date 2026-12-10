@@ -110,6 +110,8 @@ def summary(doc):
           f"cached {usage['cached_calls']}, fake {usage['fake_calls']})")
     print(f"tokens: input {usage['prompt_tokens']:,}, output {usage['completion_tokens']:,}, cached input {usage['cached_tokens']:,}{cost}")
     print("selfcheck: " + (f"{run['selfcheck']['checks']} checks, {len(run['selfcheck']['failures'])} failure(s)"))
+    for warning in run["selfcheck"].get("warnings", []):
+        print("  WARNING " + warning)
     for failure in run["selfcheck"]["failures"][:10]:
         print(f"  FAIL {failure['where']}: {failure['message']}")
     counts = doc["summary"]["counts"]

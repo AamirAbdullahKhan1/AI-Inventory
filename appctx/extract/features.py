@@ -43,7 +43,7 @@ def group_features(gateway, application, entities, index):
     refs = {f"R{i}": r for i, r in enumerate(rest, 1)}
     request = grouping_request([(ref, r["claims"]["text"][0]["value"]) for ref, r in refs.items()])
     _, outcome = gateway.run_many([request])[0]
-    if isinstance(outcome, ModelMiss):
+    if isinstance(outcome, ModelMiss) and not gateway.tolerated_miss(outcome):
         raise outcome
     if isinstance(outcome, Exception):
         return

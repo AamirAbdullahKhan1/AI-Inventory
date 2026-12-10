@@ -86,7 +86,7 @@ def relationships(gateway, doc, index, entities, batch=40):
         requests.append(relationships_request(doc.aid, number, doc.ledger["artifact"]["filename"], entities, refs))
         groups.append(dict(refs))
     for (request, outcome), refs in zip(gateway.run_many(requests), groups):
-        if isinstance(outcome, ModelMiss):
+        if isinstance(outcome, ModelMiss) and not gateway.tolerated_miss(outcome):
             raise outcome
         if isinstance(outcome, Exception):
             doc.failed_sections.append({"section": f"relationships-{request.index}", "reason": str(outcome),

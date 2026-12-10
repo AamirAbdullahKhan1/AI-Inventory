@@ -1,5 +1,8 @@
 """Conflicts between documents and gaps in what the documents state. Silence is never a conflict."""
+import json
 import re
+from functools import lru_cache
+from pathlib import Path
 
 from ..core import ids
 from ..core.vocab import AI_REQUIRED, INTEGRATION_REQUIRED
@@ -75,6 +78,59 @@ def worded_signature(text):
     return ("none" if NOT_REQUIRED.search(text) else "required") + "|" + ("" if numbers else scope) + "|" + ",".join(numbers)
 
 
+ATTRIBUTES = ("protocol", "transport_security", "authentication")
+COMPARED = ("protocol", "authentication")          # transport security is recorded, never compared (no field asks for it)
+
+
+@lru_cache(maxsize=1)
+def attribute_words():
+    raw = json.loads((Path(__file__).resolve().parents[2] / "config" / "integration_attributes.json").read_text(encoding="utf-8"))
+    return {attribute: [(canon, re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+                                          + r")(?![\w-])", re.I)) for canon, words in raw[attribute].items()]
+            for attribute in ATTRIBUTES}
+
+
+def attributes_of(text):
+    """{attribute: frozenset of canonical values} named in a value. 'SOAP over HTTPS' -> protocol {SOAP}, transport {TLS}.
+    Mutual TLS names transport security and authentication; it is compared only as authentication."""
+    found = {}
+    for attribute, entries in attribute_words().items():
+        values = frozenset(canon for canon, pattern in entries if pattern.search(text))
+        if values:
+            found[attribute] = values
+    return found
+
+
+def integration_groups(entity):
+    """Integration protocol and authentication values, each filed under the attribute it actually describes."""
+    groups = {attribute: {} for attribute in COMPARED}
+    for field in COMPARED:
+        for claim in entity["claims"].get(field, []):
+            if claim["status"] == "missing" or not claim["evidence"] or not isinstance(claim["value"], str):
+                continue
+            if cues.is_placeholder(claim["value"]):
+                continue
+            named = attributes_of(claim["value"])
+            if not named:            # not in the taxonomy: compared as written, with its own field only
+                groups[field].setdefault(("text", verify.squash(claim["value"])), []).append(claim)
+                continue
+            for attribute in COMPARED:
+                if attribute in named:
+                    groups[attribute].setdefault(("set", named[attribute]), []).append(claim)
+    return groups
+
+
+def disagree(a, b):
+    """Two values of one attribute disagree unless one is a more specific form of the other ('OAuth 2.0' and
+    'OAuth 2.0 client credentials')."""
+    (kind_a, va), (kind_b, vb) = a, b
+    if kind_a != kind_b:
+        return False          # a value outside the taxonomy ('single sign-on') cannot be shown to disagree with one inside it
+    if kind_a == "set":
+        return not (va <= vb or vb <= va)
+    return va != vb
+
+
 def side(claim, index):
     point = claim["evidence"][0] if claim["evidence"] else None
     return {"value": claim["value"], "artifact_id": point["artifact_id"] if point else None,
@@ -87,7 +143,18 @@ def conflicts(entities, index):
     out = []
     loose = approval_statements(entities)
     for entity in entities.values():
+        if entity["type"] == "integration":
+            for field, groups in integration_groups(entity).items():
+                keys = list(groups)
+                artifacts = {key: {c["evidence"][0]["artifact_id"] for c in claims} for key, claims in groups.items()}
+                pairs = [(a, b) for i, a in enumerate(keys) for b in keys[i + 1:] if disagree(a, b) and
+                         (artifacts[a] != artifacts[b] or len(artifacts[a]) > 1)]
+                if pairs:
+                    a, b = pairs[0]
+                    out.append(row(entity, field, groups[a][0], groups[b][0], index))
         for field in ENUMERABLE:
+            if entity["type"] == "integration" and field in COMPARED:
+                continue
             groups = {}
             claims = list(entity["claims"].get(field, []))
             if field == "human_approval" and entity["type"] == "ai_component" and loose:
@@ -109,16 +176,62 @@ def conflicts(entities, index):
             if not pairs:
                 continue
             a, b = pairs[0]
-            out.append({"id": ids.stable_id("c", entity["id"], field), "kind": "doc_vs_doc", "entity": entity["id"],
-                        "entity_name": entity["name"], "field": field,
-                        "sides": [side(groups[a][0], index), side(groups[b][0], index)],
-                        "owner": next((c["value"] for c in entity["claims"].get("owner", []) if c["status"] == "stated"), None),
-                        "review": ids.review()})
+            out.append(row(entity, field, groups[a][0], groups[b][0], index))
     return out
 
 
-def gaps(entities, index):
+def row(entity, field, first, second, index):
+    return {"id": ids.stable_id("c", entity["id"], field), "kind": "doc_vs_doc", "entity": entity["id"],
+            "entity_name": entity["name"], "field": field, "sides": [side(first, index), side(second, index)],
+            "owner": next((c["value"] for c in entity["claims"].get("owner", []) if c["status"] == "stated"), None),
+            "review": ids.review()}
+
+
+WRITES = re.compile(r"\b(?:writes?|updates?|creates?|deletes?|cancels?|submits?|sends?|posts?|issues?|books?|refunds?|pays?|"
+                    r"approves?|rejects?|changes?|modif(?:y|ies)|executes?|triggers?|places?|amends?)\b", re.I)
+PERSONAL = re.compile(r"\b(?:personal|pii|special category|sensitive|health|medical|patient|customer|applicant|candidate|employee|"
+                      r"passport|address|e-?mail|phone|date of birth|bank|card|salary|financial)\b", re.I)
+WRITE_RELATIONS = ("writes_to", "sends_data_to", "approves")
+SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+
+
+def texts(entity):
+    return " ".join(str(c["value"]) for claims in entity["claims"].values() for c in claims
+                    if c["status"] in ("stated", "inferred") and isinstance(c["value"], str))
+
+
+def severity(entity, field, entities, relationships):
+    """For threat modelling: critical when an AI component acts without a stated human approval, or sees personal data
+    without stated permitted data; high for a missing owner or integration authentication; the rest medium or low."""
+    if entity["type"] == "ai_component":
+        kind = next((c["value"] for c in entity["claims"].get("kind", []) if c["status"] in ("stated", "inferred")), None)
+        linked = [r for r in relationships if entity["id"] in (r["from"], r["to"])]
+        if field == "human_approval" and kind in ("agent", "tool") and (
+                any(r["from"] == entity["id"] and r["relation"] in WRITE_RELATIONS for r in linked) or WRITES.search(texts(entity))):
+            return "critical"
+        if field == "permitted_data":
+            others = [entities[r["to"] if r["from"] == entity["id"] else r["from"]] for r in linked
+                      if (r["to"] if r["from"] == entity["id"] else r["from"]) in entities]
+            data = [o for o in others if o["type"] in ("data_store", "data_entity")]
+            if PERSONAL.search(texts(entity)) or any(PERSONAL.search(texts(o) + " " + o["name"]) for o in data):
+                return "critical"
+    if field == "owner" or (entity["type"] == "integration" and field == "authentication"):
+        return "high"
+    return "low" if field == "protocol" else "medium"
+
+
+def open_as(claims, placeholder):
+    """Whether the documents are silent, or the engine found something it could not confirm."""
+    from .search import NOT_SURE
+    if placeholder:
+        return "not_stated"
+    notes = [c.get("note") or "" for c in claims if c["status"] == "missing"]
+    return "not_sure" if any(n.startswith(NOT_SURE) for n in notes) else "not_stated"
+
+
+def gaps(entities, index, relationships=()):
     out = []
+    relationships = list(relationships)
     for entity in entities.values():
         required = AI_REQUIRED if entity["type"] == "ai_component" else INTEGRATION_REQUIRED if entity["type"] == "integration" else ()
         for field in required:
@@ -127,10 +240,14 @@ def gaps(entities, index):
             if real:
                 continue
             placeholder = next((c for c in claims if c["status"] != "missing"), None)
+            searched = next((c for c in reversed(claims) if c["status"] == "missing"), None)
             out.append({"id": ids.stable_id("g", entity["id"], field), "entity": entity["id"], "entity_name": entity["name"],
                         "entity_type": entity["type"], "field": field,
                         "reason": "stated as undecided" if placeholder else "not stated in any document",
                         "evidence": placeholder["evidence"] if placeholder else [],
-                        "note": (placeholder or claims[0] if claims else {}).get("note") if claims else None,
+                        "note": (placeholder or searched or {}).get("note") if claims else None,
+                        "severity": severity(entity, field, entities, relationships),
+                        "open_as": open_as(claims, placeholder),
                         "review": ids.review()})
+    out.sort(key=lambda g: (SEVERITY_ORDER[g["severity"]], g["entity_name"].casefold(), g["field"]))
     return out

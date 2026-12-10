@@ -1,0 +1,40 @@
+{
+  "_about": "A value stated for an integration describes one attribute. Conflicts compare values of the same attribute only. Each entry: a canonical value and the words that name it. A value naming several entries of one attribute compares as that set.",
+  "protocol": {
+    "REST": ["rest", "restful", "rest api", "json over http", "http api"],
+    "SOAP": ["soap", "wsdl", "web service"],
+    "SFTP": ["sftp", "ssh file transfer"],
+    "FTP": ["ftp", "ftps"],
+    "gRPC": ["grpc"],
+    "GraphQL": ["graphql"],
+    "AMQP": ["amqp"],
+    "MQTT": ["mqtt"],
+    "Kafka": ["kafka"],
+    "Webhook": ["webhook", "webhooks", "callback"],
+    "EDI": ["edi", "edifact", "x12", "as2"],
+    "HL7": ["hl7", "fhir"],
+    "SMTP": ["smtp", "email"],
+    "Message queue": ["message queue", "service bus", "queue", "event grid", "event hub", "event hubs", "pub/sub"],
+    "File drop": ["file drop", "batch file", "csv file", "flat file"]
+  },
+  "transport_security": {
+    "TLS": ["tls", "https", "ssl", "tls 1.2", "tls 1.3", "encrypted in transit"],
+    "mutual TLS": ["mutual tls", "mtls", "two-way tls", "client certificate"],
+    "VPN": ["vpn", "ipsec", "private link", "private endpoint", "expressroute"]
+  },
+  "authentication": {
+    "API key": ["api key", "api-key", "subscription key", "shared key", "access key"],
+    "OAuth 2.0 client credentials": ["client credentials", "client-credentials"],
+    "OAuth 2.0": ["oauth", "oauth2", "oauth 2.0", "bearer token", "access token", "jwt"],
+    "OpenID Connect": ["openid connect", "oidc"],
+    "SAML": ["saml"],
+    "certificate": ["certificate", "mutual tls", "mtls", "client certificate", "x.509"],
+    "managed identity": ["managed identity", "workload identity", "service principal"],
+    "basic authentication": ["basic auth", "basic authentication", "username and password", "user name and password"],
+    "SSH key": ["ssh key", "ssh keys", "key pair"],
+    "shared secret": ["shared secret", "hmac", "signed request", "signature"],
+    "SAS token": ["sas token", "shared access signature"],
+    "multi-factor authentication": ["multi-factor", "mfa", "two-factor"]
+  },
+  "_both": "mutual TLS names transport security and authentication; it is compared only with authentication values"
+}

@@ -626,7 +626,9 @@ function issuesView(panel) {
       el("span", null, reviewButtons("conflict", c.id, c.review))), c.owner ? el("p", { class: "muted" }, "Owner: " + c.owner) : null,
       el("div", { class: "row" }, c.sides.map(sideBox)))) : el("p", null, "No conflicts. (Silence in one document is not a conflict.)"),
     el("h3", null, "Gaps: expected but not stated"),
-    d.gaps.length ? table(["Entity", "Field", "Why", "Quote", "Review"], d.gaps.map((g) => el("tr", null, el("td", null, g.entity_name), el("td", null, g.field.replace(/_/g, " ")),
+    d.gaps.length ? table(["Severity", "Entity", "Field", "Why", "Quote", "Review"], d.gaps.map((g) => el("tr", null,
+      el("td", null, el("span", { class: `badge sev-${g.severity || "medium"}` }, g.severity || "medium")),
+      el("td", null, g.entity_name), el("td", null, g.field.replace(/_/g, " ")),
       el("td", null, g.reason, g.note ? el("div", { class: "muted" }, g.note) : null), el("td", null, g.evidence.map(quoteBox)), el("td", null, reviewButtons("gap", g.id, g.review))))) : el("p", null, "No gaps."),
     el("h3", null, "Open questions in the documents"),
     d.open_decisions.length ? d.open_decisions.map((o) => el("div", { class: "item" },
@@ -815,12 +817,20 @@ async function coverageView(panel) {
 }
 function questionsView(panel) {
   const s = section("open_questions");
+  const severityLabel = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
+  const openLabel = { not_stated: "the documents don't say", not_sure: "the engine isn't sure" };
+  const serious = s.items.filter((i) => i.kind === "gap" && (i.severity === "critical" || i.severity === "high"));
   const kinds = { conflict: "Conflicts", gap: "Not stated", open_decision: "Open decisions", unverified_relationship: "Unconfirmed connections",
     unknown_category: "Unknown categories", missing_document: "Missing documents" };
   put(panel, el("p", { class: "muted" }, `${s.items.length} question(s). Each one can be answered later in the questionnaire.`), missingNote("open_questions"));
+  const gapLine = (i) => el("li", null, el("span", { class: `badge sev-${i.severity || "medium"}` }, severityLabel[i.severity] || "Medium"), " ",
+    i.question, " ", el("span", { class: "muted" }, `(${openLabel[i.open_as] || openLabel.not_stated})`));
+  if (serious.length) put(panel, el("h3", null, `Critical and high gaps (${serious.length})`), el("ul", null, serious.map(gapLine)));
   for (const [kind, label] of Object.entries(kinds)) {
-    const items = s.items.filter((i) => i.kind === kind);
-    if (items.length) put(panel, el("h3", null, `${label} (${items.length})`), el("ul", null, items.map((i) => el("li", null, i.question))));
+    const items = s.items.filter((i) => i.kind === kind && !serious.includes(i));
+    if (!items.length) continue;
+    put(panel, el("h3", null, `${kind === "gap" && serious.length ? "Other gaps" : label} (${items.length})`),
+      el("ul", null, items.map((i) => (kind === "gap" ? gapLine(i) : el("li", null, i.question)))));
   }
   const holder = el("details", null, el("summary", null, "Conflicts, gaps and open decisions with their quotes"));
   put(panel, holder);

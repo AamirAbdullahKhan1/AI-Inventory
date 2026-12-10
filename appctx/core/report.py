@@ -113,6 +113,11 @@ def summary(section, ctx):
         section["text"].append(sentence(f"{plural(len(doc['conflicts']), 'conflict')} between documents and "
                                         f"{plural(len(doc['gaps']), 'missing governance fact')} need review (section 10).",
                                         [i["id"] for i in issues]))
+        serious = [g for g in doc["gaps"] if g.get("severity") in ("critical", "high")]
+        if serious:
+            critical = sum(1 for g in serious if g["severity"] == "critical")
+            section["text"].append(sentence(f"{plural(critical, 'critical gap')} and {plural(len(serious) - critical, 'high gap')} "
+                                            "matter most for threat modelling (section 10).", [g["id"] for g in serious]))
     units = sum(c.get("units", 0) for c in doc["coverage"])
     used = sum(c.get("units_with_a_record", 0) for c in doc["coverage"])
     if units:
@@ -357,13 +362,22 @@ def coverage(section, ctx):
 # 10 -----------------------------------------------------------------------------------------------------------------------
 def open_questions(section, ctx):
     doc, by_id = ctx["doc"], ctx["by_id"]
-    def ask(kind, question, ref, *sources):
-        section["items"].append({"kind": kind, "question": question, "ref": ref, "sources": sentence("", ref, *sources)["sources"]})
+    def ask(kind, question, ref, *sources, **extra):
+        section["items"].append({"kind": kind, "question": question, "ref": ref, "sources": sentence("", ref, *sources)["sources"], **extra})
+    def ask_gap(row):
+        why = ("It is not stated in any document." if row.get("open_as", "not_stated") == "not_stated" else
+               "The engine found passages about it but could not confirm a value.")
+        ask("gap", f"What is the {row['field'].replace('_', ' ')} of {row['entity_name']}? {why}", row["id"], row["entity"],
+            severity=row.get("severity", "medium"), open_as=row.get("open_as", "not_stated"))
+    for row in doc["gaps"]:                      # the critical and high gaps lead
+        if row.get("severity") in ("critical", "high"):
+            ask_gap(row)
     for row in doc["conflicts"]:
         values = " or ".join(f"'{s['value']}'" for s in row["sides"])
         ask("conflict", f"Which is right for the {row['field'].replace('_', ' ')} of {row['entity_name']}: {values}?", row["id"], row["entity"])
     for row in doc["gaps"]:
-        ask("gap", f"What is the {row['field'].replace('_', ' ')} of {row['entity_name']}? It is not stated in any document.", row["id"], row["entity"])
+        if row.get("severity") not in ("critical", "high"):
+            ask_gap(row)
     for od in doc["open_decisions"]:
         owner = fact(od, "owner")["value"]
         ask("open_decision", f"Open decision: {fact(od, 'text')['value'] or label(od)}" + (f" (owner: {owner})" if owner else ""), od["id"])

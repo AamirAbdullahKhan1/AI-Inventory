@@ -8,6 +8,16 @@ Optional key fields (newer keys):
 - `forbidden_relationships`: [{from, relation?, to}]: a found one is an error.
 - `not_conflicts`: [{entity, field?}]: a found conflict matching one is an error.
 - `not_actors`: [name, ...] or [{name}]: a found actor with one of these names is an error.
+- `not_entities`: [name, ...] or [{name}]: a found entity of any type with one of these names is an error. In the scored
+  types it already counts as an extra; elsewhere (APIs, open decisions ...) it is counted in a `not_entities` row.
+- `not_open_decisions`: [text, ...] or [{text_contains}]: a closed issue listed as an open decision is an error, counted in
+  a `not_open_decisions` row (precision only).
+- `source` on any expected item: items with a source (for example a picture) are also scored on their own as
+  "picture-only recall".
+- `integration_fields_stated`: [{entity, field, value?}]: scored like ai_fields_stated; with a value, the stated value must
+  contain it (or be contained in it).
+- `trust_boundaries`, `image_checks`: printed as a manual checklist, never scored.
+Sections a key leaves out are scored as empty.
 Metric keys are compared on `operator`, `value` and `unit` only, and only on the keys present.
 """
 import json
@@ -19,7 +29,7 @@ from .vocab import SECTION_OF
 
 TYPE_SECTIONS = ("component", "data_store", "integration", "ai_component", "actor", "data_entity", "feature", "workflow")
 REPORT_SECTIONS = TYPE_SECTIONS + ("requirements", "acceptance_criteria", "business_rules", "relationships", "conflicts", "gaps",
-                                   "ai_fields_stated")
+                                   "ai_fields_stated", "integration_fields_stated", "not_entities", "not_open_decisions")
 METRIC_KEYS = ("operator", "value", "unit")
 
 
@@ -161,6 +171,9 @@ def _relation_label(labels, found):
 
 
 def run_eval(doc, expected):
+    expected = {"entities": [], "requirements": [], "acceptance_criteria": [], "business_rules": [], "relationships": [],
+                "conflicts": [], "gaps": [], "ai_fields_stated": [], "superseded": [], "kept_apart": [], "ai_absences": [],
+                "open_decisions": [], "bad_proposals": [], **expected}
     report = {}
     canon = Names(expected)
     ok_labels, ok_texts, unknown_shapes = _acceptable(expected, canon)
@@ -236,6 +249,8 @@ def run_eval(doc, expected):
             if any(c["status"] in ("stated", "inferred") for c in cs)}
     have = {h for h in have if h[1] in {w[1] for w in want}}
     report["ai_fields_stated"] = prf(want, have, ok_labels.get("ai_fields_stated", set()))
+    if expected.get("integration_fields_stated"):
+        report["integration_fields_stated"] = integration_fields(doc, expected["integration_fields_stated"], canon)
     # errors the key forbids
     errors = []
     for r in expected.get("forbidden_relationships") or []:
@@ -252,6 +267,23 @@ def run_eval(doc, expected):
     for e in doc["actors"]:
         if canon(e["name"]) in banned:
             errors.append(f"not-an-actor listed as actor: {canon(e['name'])}")
+    banned = {canon(a if isinstance(a, str) else a.get("name", "")) for a in expected.get("not_entities") or []}
+    elsewhere = set()
+    for section in SECTION_ORDER:
+        for e in doc[section]:
+            if canon(e["name"]) in banned:
+                errors.append(f"not-an-entity listed in {section}: {canon(e['name'])}")
+                if section not in {SECTION_OF[t] for t in TYPE_SECTIONS}:
+                    elsewhere.add(f"{section}:{canon(e['name'])}")
+    if expected.get("not_entities"):
+        report["not_entities"] = prf(set(), elsewhere)
+    closed = [k if isinstance(k, str) else k.get("text_contains") or k.get("text") or "" for k in expected.get("not_open_decisions") or []]
+    listed = {k for k in closed if k and any(k.casefold() in text_of(e).casefold() for e in doc["open_decisions"])}
+    errors += [f"closed issue listed as an open decision: {k}" for k in sorted(listed)]
+    if expected.get("not_open_decisions"):
+        report["not_open_decisions"] = prf(set(), listed)
+    report["picture_only"] = picture_only(expected, report, canon)
+    report["manual_checklist"] = {k: expected[k] for k in ("trust_boundaries", "image_checks") if expected.get(k)}
     report["key_errors"] = errors
     report["key_notes"] = [f"{unknown_shapes} also_acceptable item(s) in a shape eval does not read"] if unknown_shapes else []
     # other checks
@@ -284,6 +316,62 @@ def run_eval(doc, expected):
     report["totals"] = totals(report)
     report["efficiency"] = (doc.get("run") or {}).get("efficiency")
     return report
+
+
+def integration_fields(doc, keys, canon):
+    want = {(canon(k["entity"]), k["field"]): k.get("value") for k in keys}
+    fields = {f for _, f in want}
+    have, wrong = set(), []
+    for e in doc["integrations"]:
+        for field, claims in e["claims"].items():
+            values = [str(c["value"]) for c in claims if c["status"] in ("stated", "inferred") and c["value"] is not None]
+            if field not in fields or not values:
+                continue
+            label = (canon(e["name"]), field)
+            value = want.get(label)
+            if value and not any(value.casefold() in v.casefold() or v.casefold() in value.casefold() for v in values):
+                wrong.append(f"{label}: expected '{value}', got {values}")
+                have.add(label + ("wrong value",))
+            else:
+                have.add(label)
+    out = prf(set(want), have)
+    out["wrong_values"] = wrong
+    return out
+
+
+def expected_label(section, item, canon):
+    """The label an expected item is scored under in its section (None when the section is not scored this way)."""
+    if section == "entities":
+        return item["type"], canon(item["name"])
+    if section == "requirements":
+        return section, item.get("authored_id") or item.get("text_contains")
+    if section == "business_rules":
+        return section, item["text_contains"]
+    if section == "relationships":
+        return section, (canon(item["from"]), item["relation"], canon(item["to"]))
+    if section in ("conflicts", "gaps", "ai_fields_stated", "integration_fields_stated"):
+        return section, (canon(item["entity"]), item["field"])
+    return None
+
+
+def picture_only(expected, report, canon):
+    """Recall over the expected items that carry a `source` (facts that exist, for example, only in a picture)."""
+    total, hit, missed = 0, 0, []
+    for section in ("entities", "requirements", "business_rules", "relationships", "conflicts", "gaps", "ai_fields_stated",
+                    "integration_fields_stated"):
+        for item in expected.get(section) or []:
+            if not isinstance(item, dict) or not item.get("source"):
+                continue
+            found = expected_label(section, item, canon)
+            if found is None or found[0] not in report:
+                continue
+            name, label = found
+            total += 1
+            if str(label) in set(report[name]["missed"]):
+                missed.append(f"{name}: {label} ({item['source']})")
+            else:
+                hit += 1
+    return {"expected": total, "correct": hit, "recall": round(hit / total, 2) if total else None, "missed": missed}
 
 
 def have_rel_all(doc, names, canon):
@@ -347,6 +435,11 @@ def format_report(report):
             lines.append(f"OK-EXTRA {name}: {item['acceptable_extra']}")
         for wrong in item.get("wrong_values", []):
             lines.append(f"WRONG  {name}: {wrong}")
+    pic = report.get("picture_only") or {}
+    if pic.get("expected"):
+        lines.append(f"Picture-only recall: {pic['correct']}/{pic['expected']} = {pic['recall']}")
+        for item in pic["missed"]:
+            lines.append(f"MISSED picture-only {item}")
     for error in report["key_errors"]:
         lines.append(f"ERROR  {error}")
     for note in report["key_notes"]:
@@ -358,6 +451,12 @@ def format_report(report):
     lines.append("Other checks:")
     for key, ok in report["checks"].items():
         lines.append(f"  [{'ok' if ok else 'FAIL'}] {key}")
+    manual = report.get("manual_checklist") or {}
+    if manual:
+        lines.append("Manual checklist (not scored; check by reading the results):")
+        for key, items in manual.items():
+            for item in items if isinstance(items, list) else [items]:
+                lines.append(f"  [ ] {key}: {json.dumps(item, ensure_ascii=False) if not isinstance(item, str) else item}")
     eff = report.get("efficiency")
     if eff:
         lines.append("")

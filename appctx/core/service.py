@@ -180,6 +180,8 @@ def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of
         store.update_run(run_id, doc["run"]["status"], meta, finished=True)
         for failure in doc["run"]["selfcheck"]["failures"][:20]:
             store.event(run_id, f"selfcheck: {failure['where']}: {failure['message']}", "error")
+        for warning in doc["run"]["selfcheck"].get("warnings", []):
+            store.event(run_id, f"selfcheck warning: {warning}", "warning")
         return run_id, doc
     except Exception as error:
         message = f"{type(error).__name__}: {error}"

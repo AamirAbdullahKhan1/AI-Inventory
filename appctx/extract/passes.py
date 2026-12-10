@@ -49,8 +49,8 @@ def run_sections(gateway, sections, build, handle, doc, expand=lambda data: data
                 if halves:
                     retry.extend(halves)
                     continue
-            if isinstance(outcome, ModelMiss):
-                raise outcome        # a replay or fake miss is an error, never a reason to go live
+            if isinstance(outcome, ModelMiss) and not gateway.tolerated_miss(outcome):
+                raise outcome        # a fake miss is an error; a replay miss is a region not analysed; never a reason to go live
             if isinstance(outcome, Exception):
                 doc.failed_sections.append({"section": section.index, "reason": str(outcome),
                                             "units": [u["id"] for u in section.units]})

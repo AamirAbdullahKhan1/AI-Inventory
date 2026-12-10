@@ -277,6 +277,16 @@ class Reader:
             if norm(label) in map(norm, names["_by_heading"]) and heading_type(heading):
                 name_row, entity_type = row, heading_type(heading)
                 break
+        if name_row is None:
+            # A register with one column per entity: the header row holds the names, the first column the field names
+            # ("Field | Agent A | Agent B"). Its type comes from the heading, or from a kind row naming AI kinds.
+            mapped = {row: lookup(c["field_headers"], label) for row, label in labels.items() if row != grid.header}
+            corner = norm(labels.get(grid.header, ""))
+            if sum(1 for f in mapped.values() if f) >= 2 and corner in map(norm, c.get("register_corner_labels", [])):
+                kind_row = next((row for row, f in mapped.items() if f == "kind"), None)
+                kinds = [cues.ai_kind(grid.text(kind_row, col)) for col in grid.columns[1:]] if kind_row is not None else []
+                entity_type = heading_type(heading) or ("ai_component" if kinds and sum(1 for k in kinds if k) * 2 > len(kinds) else None)
+                name_row = grid.header if entity_type else None
         fields = {row: lookup(c["field_headers"], label) for row, label in labels.items() if row != name_row}
         if sum(1 for f in fields.values() if f and f in FIELDS.get(entity_type or "", ())) < 2 or name_row is None:
             return False

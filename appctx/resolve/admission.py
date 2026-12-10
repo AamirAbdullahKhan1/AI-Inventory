@@ -43,6 +43,7 @@ class Context:
             application, entities, relationships, suggestions, index
         self.rejected, self.notes = [], []
         self.moved = {}               # dropped entity id -> the entity id it joined (None when rejected)
+        self.unattached = []          # stated values of rejected proposals that no kept entity could take
 
     def unit_of(self, entity, field="name"):
         for claim in entity["claims"].get(field, []) or entity["claims"].get("text", []):
@@ -59,7 +60,48 @@ class Context:
         self.rejected.append({"artifact_id": self.index.artifact_of(unit["id"]) if unit else (entity["sources"] or [None])[0],
                               "proposal": {"type": entity["type"], "name": entity["name"]}, "reason": reason,
                               "source_unit": unit["id"] if unit else None})
+        self.keep_values(entity, reason)
         self.drop(entity)
+
+    def keep_values(self, entity, reason):
+        """A rejected proposal's stated values are never dropped silently: they join the closest kept entity (same name or
+        alias, or a name that contains it) when that entity can hold the field, otherwise they stay as unattached facts that
+        conflict detection still compares."""
+        if entity["type"] in ("requirement", "business_rule", "feature", "workflow"):
+            return        # their fields are readings of their own sentence, which stays listed with the rejected proposal
+        values = {f: [c for c in claims if c["status"] in ("stated", "inferred") and c["evidence"]]
+                  for f, claims in entity["claims"].items() if f not in ("name", "text", "authored_id", "type")}
+        values = {f: claims for f, claims in values.items() if claims}
+        if not values:
+            return
+        target = self.closest(entity)
+        rest = {}
+        for field, claims in values.items():
+            if target is not None and field in FIELDS.get(target["type"], ()):
+                for claim in claims:
+                    ids.add_claim(target, field, dict(claim, note=f"from the rejected proposal '{entity['name']}' ({reason})"))
+            else:
+                rest[field] = claims
+        if target is not None and len(rest) < len(values):
+            self.notes.append(f"values of rejected '{entity['name']}' kept on {target['type']} '{target['name']}'")
+        if rest:
+            self.unattached.append({"id": ids.stable_id("u", entity["id"]), "type": entity["type"], "name": entity["name"],
+                                    "reason": reason, "claims": rest})
+
+    def closest(self, entity):
+        key = ids.normalise(entity["name"])
+        words = set(key.split()) - GENERIC_HEAD
+        found = []
+        for other in self.entities.values():
+            if other is entity or other["type"] not in NAMED_TYPES or other["type"] in ("requirement", "business_rule"):
+                continue
+            names = {ids.normalise(other["name"])} | {ids.normalise(a) for a in other["aliases"]}
+            if key in names:
+                return other
+            if words and any(words <= set(n.split()) for n in names):
+                found.append(other)
+        same = [o for o in found if o["type"] == entity["type"]]
+        return (same or found)[0] if len(same or found) == 1 else None
 
     def drop(self, entity, into=None):
         """Remove an entity; relationships move to `into` (or are dropped with it)."""
@@ -370,11 +412,15 @@ def one_type(ctx):
                                 "reason": f"'{winner['name']}' was found as {', '.join(sorted(types))}; kept as {winner['type']} because {why}"})
 
 
-def aliases(ctx, ledgers):
+def aliases(ctx, ledgers, glossary_lines=()):
     by_name = {}
     for entity in ctx.entities.values():
         if entity["type"] in NAMED_TYPES:
             by_name.setdefault(ids.normalise(entity["name"]), entity)
+    for entity in ctx.entities.values():
+        if entity["type"] in NAMED_TYPES:
+            for alias in entity["aliases"]:
+                by_name.setdefault(ids.normalise(alias), entity)
     pairs = []
     for ledger in ledgers:
         rows = {}
@@ -396,8 +442,19 @@ def aliases(ctx, ledgers):
                 short, full = cells[0]["text"].strip(), cells[1]["text"].strip()
                 if re.fullmatch(r"[A-Z][A-Z0-9&]{1,7}", short) and re.match(r"[A-Z]", full) and len(full.split()) >= 2:
                     pairs.append((short, full.rstrip("."), cells[0]))
+    from .glossary import names
+    for short, full, line in names(glossary_lines):         # the application's glossary, built from every document
+        unit = {"id": line["evidence"][0]["unit_id"]}
+        pairs.append((short, full, unit))
     for short, full, unit in pairs:
         target = by_name.get(ids.normalise(full))
+        other = by_name.get(ids.normalise(short))
+        if target is None and other is not None and other["id"] in ctx.entities and len(full.split()) >= 2:
+            # only the abbreviation (or old name) was proposed: it keeps its name and learns the full one, so a later
+            # mention of the full name in another document is the same entity
+            if ids.normalise(full) not in map(ids.normalise, other["aliases"]):
+                other["aliases"] = sorted(set(other["aliases"]) | {full})
+            continue
         if target is None or target["id"] not in ctx.entities:
             continue
         if short not in target["aliases"] and ids.normalise(short) != ids.normalise(target["name"]):
@@ -407,10 +464,10 @@ def aliases(ctx, ledgers):
             ctx.absorb(target, other, f"alias defined in {unit['id']}")
 
 
-def apply(application, entities, relationships, suggestions, index, ledgers, excluded=frozenset()):
+def apply(application, entities, relationships, suggestions, index, ledgers, excluded=frozenset(), glossary_lines=()):
     """Mutates entities, relationships and suggestions. Returns (rejected rows, notes, moved ids)."""
     ctx = Context(application, entities, relationships, suggestions, index)
-    aliases(ctx, ledgers)
+    aliases(ctx, ledgers, glossary_lines)
     one_type(ctx)
     own_name(ctx)
     ai_named(ctx)
@@ -423,4 +480,4 @@ def apply(application, entities, relationships, suggestions, index, ledgers, exc
     connects_to(ctx)
     relation_meaning(ctx)
     retention_sentences(ctx, excluded)
-    return ctx.rejected, ctx.notes, ctx.moved
+    return ctx.rejected, ctx.notes, ctx.moved, ctx.unattached

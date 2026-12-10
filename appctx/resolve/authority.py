@@ -30,6 +30,18 @@ def parse_date(text):
     return None
 
 
+LIST_OF_VALUES = re.compile(r"\s[/|]\s|/|,\s*\w+\s*(?:,|\bor\b)|\bor\b", re.I)
+FRONT_TABLES = 3            # a document-control table is one of the first tables, before the body of the document
+
+
+def front_matter(block, ledger):
+    """The block lies before the body: among the first few tables and within the first fifth of the document's blocks."""
+    blocks = ledger["blocks"]
+    position = next((n for n, b in enumerate(blocks) if b["id"] == block["id"]), len(blocks))
+    tables_before = sum(1 for b in blocks[:position] if b["kind"] == "table")
+    return tables_before < FRONT_TABLES and position <= max(10, len(blocks) // 5)
+
+
 def effect_of(status):
     """Included / excluded by the leading words of the status ('Approved for build' is approved; 'Draft v0.3' is a draft)."""
     status = " ".join(status.lower().replace(",", " ").split())
@@ -54,8 +66,15 @@ def analyse(index, ledger, as_of):
             target = next((u for u in units if u["block_id"] == unit["block_id"] and
                            ((in_header and u.get("column") == unit.get("column") and u.get("row") == unit.get("row") + 1) or
                             (not in_header and u.get("row") == unit.get("row") and u.get("column") == unit.get("column") + 1))), None)
-            if target is not None:
-                status, scope, source = " ".join(target["text"].split()), "document", target
+            value = " ".join(target["text"].split()) if target is not None else ""
+            rows = {u.get("row") for u in units if u["block_id"] == unit["block_id"]} - set(block["metadata"].get("header_rows", []))
+            if target is None or LIST_OF_VALUES.search(value):
+                pass          # "Draft / Sent / Paid": the values a field can take, not the status of anything
+            elif in_header and len(rows) > 1:
+                # a status column (revision history, a requirement or field table): each row has its own status
+                status, scope, source = value, "row", target
+            else:
+                status, scope, source = value, ("document" if front_matter(block, ledger) else "section"), target
         elif unit["origin"] in ("body", "header", "footer") and len(text) < 140 and (m := STATUS_INLINE.search(text)):
             status, scope, source = m["s"], "document", unit
         elif unit["kind"] == "heading" and (m := HEADING_STATUS.search(text)):
@@ -75,7 +94,12 @@ def analyse(index, ledger, as_of):
                         "status": status, "effect": effect, "evidence": verify.unit_evidence(index, source)})
         if scope == "document":
             doc_status_seen = True
-        if effect == "excluded" and scope == "statement":
+        if scope == "row" and effect != "excluded":
+            records.pop()             # an included or unknown row status changes nothing; only an excluded row is listed
+            continue
+        if effect == "excluded" and scope == "row":
+            excluded.update(u["id"] for u in units if u["block_id"] == source["block_id"] and u.get("row") == source.get("row"))
+        elif effect == "excluded" and scope == "statement":
             excluded.add(source["id"])
         elif effect == "excluded":
             for other in units:

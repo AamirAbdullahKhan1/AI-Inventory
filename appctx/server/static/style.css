@@ -174,3 +174,8 @@ details.item > summary { display: flex; gap: 8px; align-items: center; }
 .report-lines { margin: 0 0 16px; padding-left: 20px; }
 .report-lines li { margin: 4px 0; }
 .item h4 { margin: 10px 0 4px; font-size: 0.95em; }
+
+.badge.sev-critical { background: #8b1a1a; color: #fff; }
+.badge.sev-high { background: #b35c00; color: #fff; }
+.badge.sev-medium { background: #e8e1c8; color: #3d3517; }
+.badge.sev-low { background: #e4e8ec; color: #2c3a47; }

@@ -39,6 +39,8 @@
     ["data_store", ["data store", "storage", "databases", "persistence"]],
     ["component", ["component", "systems", "modules", "services", "building blocks", "architecture"]]
   ],
+  "glossary_headers": {"term": ["term", "terms", "abbreviation", "abbreviations", "acronym", "acronyms", "short form", "abbr"], "meaning": ["meaning", "definition", "description", "stands for", "full name", "full form", "expansion", "explanation"]},
+  "register_corner_labels": ["", "field", "fields", "attribute", "attributes", "property", "properties", "item", "detail", "details", "aspect", "characteristic"],
   "field_headers": {
     "owner": ["owner", "owned by", "business owner", "accountable owner", "owning team", "team"],
     "model_or_provider": ["model", "model or service", "service", "model or provider", "provider", "model/service", "llm"],
