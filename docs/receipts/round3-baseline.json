@@ -1,0 +1,677 @@
+{
+ "ShipWise": {
+  "run_id": "run_a9b217c6e0",
+  "usage": {
+   "calls": 35,
+   "live_calls": 35,
+   "cached_calls": 0,
+   "fake_calls": 0,
+   "prompt_tokens": 165825,
+   "completion_tokens": 44036,
+   "cached_tokens": 0
+  },
+  "seconds": 339.3,
+  "calls": 35,
+  "input": 165825,
+  "output": 44036,
+  "reasoning": 1835,
+  "per_document": [
+   {
+    "file": "ShipWise-BRD.docx",
+    "calls": 5,
+    "input_tokens": 23084,
+    "output_tokens": 5292,
+    "characters": 20682
+   },
+   {
+    "file": "ShipWise-FRD.docx",
+    "calls": 13,
+    "input_tokens": 71705,
+    "output_tokens": 14668,
+    "characters": 62028
+   },
+   {
+    "file": "ShipWise-HLD.docx",
+    "calls": 7,
+    "input_tokens": 32955,
+    "output_tokens": 13880,
+    "characters": 31331
+   },
+   {
+    "file": "ShipWise-NFR.docx",
+    "calls": 3,
+    "input_tokens": 9837,
+    "output_tokens": 1426,
+    "characters": 8984
+   },
+   {
+    "file": "ShipWise-PRD.pdf",
+    "calls": 3,
+    "input_tokens": 15540,
+    "output_tokens": 5291,
+    "characters": 14662
+   },
+   {
+    "file": "ShipWise-SEC.pdf",
+    "calls": 3,
+    "input_tokens": 10498,
+    "output_tokens": 2801,
+    "characters": 7431
+   },
+   {
+    "file": "(whole application)",
+    "calls": 1,
+    "input_tokens": 2206,
+    "output_tokens": 678,
+    "characters": 0
+   }
+  ],
+  "coverage": [
+   {
+    "filename": "ShipWise-BRD.docx",
+    "units": 674,
+    "units_with_a_record": 92,
+    "units_unprocessed": 0,
+    "regions_not_read": [],
+    "pages_unread": [],
+    "unprocessed_share": 0.0
+   },
+   {
+    "filename": "ShipWise-FRD.docx",
+    "units": 2622,
+    "units_with_a_record": 0,
+    "units_unprocessed": 0,
+    "regions_not_read": [],
+    "pages_unread": [],
+    "unprocessed_share": 0.0
+   },
+   {
+    "filename": "ShipWise-HLD.docx",
+    "units": 961,
+    "units_with_a_record": 371,
+    "units_unprocessed": 0,
+    "regions_not_read": [],
+    "pages_unread": [],
+    "unprocessed_share": 0.0
+   },
+   {
+    "filename": "ShipWise-NFR.docx",
+    "units": 343,
+    "units_with_a_record": 89,
+    "units_unprocessed": 0,
+    "regions_not_read": [],
+    "pages_unread": [],
+    "unprocessed_share": 0.0
+   },
+   {
+    "filename": "ShipWise-PRD.pdf",
+    "units": 355,
+    "units_with_a_record": 120,
+    "units_unprocessed": 0,
+    "regions_not_read": [],
+    "pages_unread": [],
+    "unprocessed_share": 0.0
+   },
+   {
+    "filename": "ShipWise-SEC.pdf",
+    "units": 367,
+    "units_with_a_record": 99,
+    "units_unprocessed": 0,
+    "regions_not_read": [],
+    "pages_unread": [],
+    "unprocessed_share": 0.0
+   }
+  ],
+  "problems": [],
+  "eval_expected": {
+   "component": {
+    "expected": 9,
+    "found": 9,
+    "correct": 9,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "data_store": {
+    "expected": 6,
+    "found": 8,
+    "correct": 6,
+    "precision": 0.75,
+    "lenient": 0.75,
+    "recall": 1.0
+   },
+   "integration": {
+    "expected": 8,
+    "found": 9,
+    "correct": 8,
+    "precision": 0.89,
+    "lenient": 0.89,
+    "recall": 1.0
+   },
+   "ai_component": {
+    "expected": 11,
+    "found": 14,
+    "correct": 11,
+    "precision": 0.79,
+    "lenient": 0.79,
+    "recall": 1.0
+   },
+   "actor": {
+    "expected": 7,
+    "found": 22,
+    "correct": 7,
+    "precision": 0.32,
+    "lenient": 0.37,
+    "recall": 1.0
+   },
+   "data_entity": {
+    "expected": 8,
+    "found": 16,
+    "correct": 8,
+    "precision": 0.5,
+    "lenient": 0.5,
+    "recall": 1.0
+   },
+   "feature": {
+    "expected": 9,
+    "found": 9,
+    "correct": 2,
+    "precision": 0.22,
+    "lenient": 0.22,
+    "recall": 0.22
+   },
+   "workflow": {
+    "expected": 0,
+    "found": 18,
+    "correct": 0,
+    "precision": 0.0,
+    "lenient": 0.0,
+    "recall": 1.0
+   },
+   "requirements": {
+    "expected": 122,
+    "found": 69,
+    "correct": 41,
+    "precision": 0.59,
+    "lenient": 0.59,
+    "recall": 0.34
+   },
+   "acceptance_criteria": {
+    "expected": 11,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 0.0
+   },
+   "business_rules": {
+    "expected": 8,
+    "found": 8,
+    "correct": 0,
+    "precision": 0.0,
+    "lenient": 0.0,
+    "recall": 0.0
+   },
+   "relationships": {
+    "expected": 41,
+    "found": 51,
+    "correct": 38,
+    "precision": 0.75,
+    "lenient": 0.75,
+    "recall": 0.93
+   },
+   "conflicts": {
+    "expected": 5,
+    "found": 9,
+    "correct": 3,
+    "precision": 0.33,
+    "lenient": 0.33,
+    "recall": 0.6
+   },
+   "gaps": {
+    "expected": 10,
+    "found": 20,
+    "correct": 9,
+    "precision": 0.45,
+    "lenient": 0.45,
+    "recall": 0.9
+   },
+   "ai_fields_stated": {
+    "expected": 60,
+    "found": 74,
+    "correct": 60,
+    "precision": 0.81,
+    "lenient": 0.81,
+    "recall": 1.0
+   },
+   "TOTAL": {
+    "expected": 315,
+    "found": 336,
+    "correct": 202,
+    "precision": 0.601,
+    "lenient": 0.607,
+    "recall": 0.641
+   }
+  },
+  "largest_prompt_tokens": 7199,
+  "largest_prompt": "fields pass, ShipWise-HLD.docx",
+  "sections": {
+   "ShipWise-BRD.docx": 2,
+   "ShipWise-FRD.docx": 6,
+   "ShipWise-HLD.docx": 3,
+   "ShipWise-NFR.docx": 1,
+   "ShipWise-PRD.pdf": 1,
+   "ShipWise-SEC.pdf": 1
+  },
+  "finding": "ShipWise-FRD.docx: 0 of 2622 units kept a record. A field-values cell 'Draft / Sent / Paid / Held' under a Status column was read as the document's status and excluded the whole FRD (3,034 claims). Nothing was cut off: every section fitted its call; no region unread."
+ },
+ "PermitPal": {
+  "run_id": "run_82d3d55cc9",
+  "usage": {
+   "calls": 16,
+   "live_calls": 16,
+   "cached_calls": 0,
+   "fake_calls": 0,
+   "prompt_tokens": 15136,
+   "completion_tokens": 4398,
+   "cached_tokens": 0
+  },
+  "seconds": 100.8,
+  "calls": 16,
+  "input": 15136,
+  "output": 4398,
+  "reasoning": 723,
+  "per_document": [
+   {
+    "file": "PermitPal-BRD.docx",
+    "calls": 3,
+    "input_tokens": 2832,
+    "output_tokens": 852,
+    "characters": 1095
+   },
+   {
+    "file": "PermitPal-FRD.docx",
+    "calls": 2,
+    "input_tokens": 2184,
+    "output_tokens": 892,
+    "characters": 1372
+   },
+   {
+    "file": "PermitPal-HLD.docx",
+    "calls": 3,
+    "input_tokens": 3066,
+    "output_tokens": 1137,
+    "characters": 1706
+   },
+   {
+    "file": "PermitPal-NFR.pdf",
+    "calls": 2,
+    "input_tokens": 1738,
+    "output_tokens": 168,
+    "characters": 473
+   },
+   {
+    "file": "PermitPal-PRD.md",
+    "calls": 2,
+    "input_tokens": 1952,
+    "output_tokens": 544,
+    "characters": 565
+   },
+   {
+    "file": "PermitPal-SEC.pdf",
+    "calls": 3,
+    "input_tokens": 2784,
+    "output_tokens": 528,
+    "characters": 878
+   },
+   {
+    "file": "(whole application)",
+    "calls": 1,
+    "input_tokens": 580,
+    "output_tokens": 277,
+    "characters": 0
+   }
+  ],
+  "coverage": [
+   {
+    "filename": "PermitPal-BRD.docx",
+    "units": 30,
+    "units_with_a_record": 11,
+    "units_unprocessed": 0,
+    "regions_not_read": [],
+    "pages_unread": [],
+    "unprocessed_share": 0.0
+   },
+   {
+    "filename": "PermitPal-FRD.docx",
+    "units": 52,
+    "units_with_a_record": 31,
+    "units_unprocessed": 0,
+    "regions_not_read": [
+     {
+      "kind": "image",
+      "count": 1,
+      "note": "images are not read"
+     }
+    ],
+    "pages_unread": [],
+    "unprocessed_share": 0.0
+   },
+   {
+    "filename": "PermitPal-HLD.docx",
+    "units": 54,
+    "units_with_a_record": 28,
+    "units_unprocessed": 0,
+    "regions_not_read": [
+     {
+      "kind": "image",
+      "count": 3,
+      "note": "images are not read"
+     }
+    ],
+    "pages_unread": [],
+    "unprocessed_share": 0.0
+   },
+   {
+    "filename": "PermitPal-NFR.pdf",
+    "units": 17,
+    "units_with_a_record": 4,
+    "units_unprocessed": 0,
+    "regions_not_read": [],
+    "pages_unread": [
+     {
+      "page": 2,
+      "note": "almost no text layer (probably scanned); OCR is not enabled"
+     }
+    ],
+    "unprocessed_share": 0.0
+   },
+   {
+    "filename": "PermitPal-PRD.md",
+    "units": 28,
+    "units_with_a_record": 13,
+    "units_unprocessed": 0,
+    "regions_not_read": [],
+    "pages_unread": [],
+    "unprocessed_share": 0.0
+   },
+   {
+    "filename": "PermitPal-SEC.pdf",
+    "units": 35,
+    "units_with_a_record": 14,
+    "units_unprocessed": 0,
+    "regions_not_read": [],
+    "pages_unread": [],
+    "unprocessed_share": 0.0
+   }
+  ],
+  "problems": [
+   "parts of a document were not read"
+  ],
+  "eval_expected_text_only": {
+   "component": {
+    "expected": 5,
+    "found": 5,
+    "correct": 5,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "data_store": {
+    "expected": 3,
+    "found": 3,
+    "correct": 3,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "integration": {
+    "expected": 3,
+    "found": 3,
+    "correct": 3,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "ai_component": {
+    "expected": 4,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "actor": {
+    "expected": 4,
+    "found": 7,
+    "correct": 4,
+    "precision": 0.57,
+    "lenient": 0.57,
+    "recall": 1.0
+   },
+   "data_entity": {
+    "expected": 1,
+    "found": 1,
+    "correct": 1,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "feature": {
+    "expected": 4,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "workflow": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "requirements": {
+    "expected": 19,
+    "found": 15,
+    "correct": 15,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 0.79
+   },
+   "acceptance_criteria": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "business_rules": {
+    "expected": 2,
+    "found": 4,
+    "correct": 0,
+    "precision": 0.0,
+    "lenient": 0.0,
+    "recall": 0.0
+   },
+   "relationships": {
+    "expected": 9,
+    "found": 5,
+    "correct": 5,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 0.56
+   },
+   "conflicts": {
+    "expected": 1,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 0.0
+   },
+   "gaps": {
+    "expected": 9,
+    "found": 8,
+    "correct": 8,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 0.89
+   },
+   "ai_fields_stated": {
+    "expected": 15,
+    "found": 15,
+    "correct": 15,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "TOTAL": {
+    "expected": 79,
+    "found": 74,
+    "correct": 67,
+    "precision": 0.905,
+    "lenient": 0.905,
+    "recall": 0.848
+   }
+  },
+  "eval_expected": {
+   "component": {
+    "expected": 7,
+    "found": 5,
+    "correct": 5,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 0.71
+   },
+   "data_store": {
+    "expected": 3,
+    "found": 3,
+    "correct": 3,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "integration": {
+    "expected": 5,
+    "found": 3,
+    "correct": 3,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 0.6
+   },
+   "ai_component": {
+    "expected": 4,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "actor": {
+    "expected": 4,
+    "found": 7,
+    "correct": 4,
+    "precision": 0.57,
+    "lenient": 0.57,
+    "recall": 1.0
+   },
+   "data_entity": {
+    "expected": 2,
+    "found": 1,
+    "correct": 1,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 0.5
+   },
+   "feature": {
+    "expected": 4,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "workflow": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "requirements": {
+    "expected": 26,
+    "found": 15,
+    "correct": 15,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 0.58
+   },
+   "acceptance_criteria": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 1.0
+   },
+   "business_rules": {
+    "expected": 2,
+    "found": 4,
+    "correct": 0,
+    "precision": 0.0,
+    "lenient": 0.0,
+    "recall": 0.0
+   },
+   "relationships": {
+    "expected": 20,
+    "found": 5,
+    "correct": 5,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 0.25
+   },
+   "conflicts": {
+    "expected": 3,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 0.0
+   },
+   "gaps": {
+    "expected": 7,
+    "found": 8,
+    "correct": 4,
+    "precision": 0.5,
+    "lenient": 0.5,
+    "recall": 0.57
+   },
+   "ai_fields_stated": {
+    "expected": 17,
+    "found": 15,
+    "correct": 15,
+    "precision": 1.0,
+    "lenient": 1.0,
+    "recall": 0.88
+   },
+   "TOTAL": {
+    "expected": 104,
+    "found": 74,
+    "correct": 63,
+    "precision": 0.851,
+    "lenient": 0.851,
+    "recall": 0.606
+   }
+  },
+  "finding": "4 pictures inside DOCX files, 1 scanned PDF page and 2 picture uploads were not read.",
+  "largest_prompt_tokens": 1363
+ },
+ "code": "cc227ee",
+ "mode": "live, AZURE_OPENAI_REASONING_EFFORT=low",
+ "date": "2026-12-10"
+}

@@ -234,3 +234,19 @@ Each entry is one decision. Newest at the bottom.
 - **Missing documents warn, never block.** Required groups are any-of lists ("BRD or PRD"). Warnings go to the run log and `run.phase_check.warnings`.
 - **Section coverage is a preview, not a promise.** A section is `covered` when two or more feeding document types are present, `thin` with one, `not_covered` with none; sections 9 and 10 are always produced. The feeding lists are in the config, so the organisation can change them.
 - **Files uploaded before v2** are classified the first time they are listed.
+
+## Round 3 (cross-document accuracy and pictures): Step 0 baselines
+
+Live, code cc227ee, reasoning effort low, 2026-12-10. Receipt: `docs/receipts/round3-baseline.json`.
+
+| Case | Key | Recall | Precision (strict / lenient) | Calls | Input / output tokens | Time | Largest prompt |
+|---|---|---|---|---|---|---|---|
+| 5 ShipWise | expected.json | 0.641 | 0.601 / 0.607 | 35 | 165,825 / 44,036 | 339 s | 7,199 (fields, HLD) |
+| 6 PermitPal | expected-text-only.json | 0.848 | 0.905 / 0.905 | 16 | 15,136 / 4,398 | 101 s | 1,363 |
+| 6 PermitPal | expected.json | 0.606 | 0.851 / 0.851 | (same run) | | | |
+
+Case 5 chunking: 14 sections (FRD 6, HLD 3, BRD 2, NFR, PRD and SEC 1 each); the largest was 21,148 characters. Nothing was
+cut off and no region was left unread. But 0 of the FRD's 2,622 units kept a record: a cell listing a field's values
+("Draft / Sent / ...") under a Status column was taken as the FRD's own status, so the whole document was excluded as a draft.
+Case 6: four pictures inside the DOCX files, one scanned PDF page and the two picture uploads were not read.
+
