@@ -26,7 +26,11 @@ class LiveProvider:
         self.opener = urlrequest.build_opener(NoRedirect())
 
     def body(self, request):
-        body = {"messages": [{"role": "system", "content": request.system}, {"role": "user", "content": request.user}],
+        user = request.user
+        if request.images:            # a vision request: the text, then each picture as a data URL
+            user = [{"type": "text", "text": request.user}] + [
+                {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}", "detail": "high"}} for mime, data in request.images]
+        body = {"messages": [{"role": "system", "content": request.system}, {"role": "user", "content": user}],
                 "response_format": {"type": "json_schema", "json_schema": {"name": request.schema_name, "strict": True,
                                                                            "schema": request.schema}},
                 "max_completion_tokens": self.config.max_output_tokens}
@@ -91,6 +95,8 @@ class LiveProvider:
                 return ("the API version rejected 'max_completion_tokens': set AZURE_OPENAI_API_VERSION to 2024-10-21 or later")
             if "response_format" in text or "json_schema" in text or "strict" in text:
                 return "the deployment or API version does not support strict JSON schema output: use AZURE_OPENAI_API_VERSION 2024-10-21 or later and a model that supports structured outputs"
+            if "image" in text and ("support" in text or "invalid" in text or "vision" in text):
+                return "the deployment does not accept pictures: set a vision-capable deployment to read pictures"
             if "content_filter" in text or "responsibleai" in text:
                 return "the service content filter blocked the request (HTTP 400)"
             return self.config.redact(f"model request rejected (HTTP 400): {text.strip()[:160] or 'no detail'}")

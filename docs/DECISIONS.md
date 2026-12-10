@@ -317,3 +317,45 @@ Case 2 sent 10 (2,346 / 555), and Case 5 sent 20 (40,423 / 6,856).
   prohibition ("never reads from ...") as permitted data. Its meaning and trigger words now ask for an explicit permission
   or limit. The changed search prompts have not yet been answered live.
 
+## Round 3 Part B: reading pictures
+
+- **B1 inventory (rules).** `appctx/ledger/pictures.py` lists every picture from a file's stored bytes, so files uploaded
+  earlier are covered too:
+  - DOCX body, header and footer pictures, with the unit each follows, the alt text (`wp:docPr/@descr`), the caption (the
+    next paragraph starting "Figure"/"Fig." or in a caption style), the size and the hash;
+  - PDF image XObjects per page; a page with no text layer and one picture is a scanned page;
+  - picture uploads;
+  - Markdown `![...](file)` links, where a file that was not uploaded is "referenced picture not supplied".
+
+  Decoration is never sent: header and footer pictures, a picture repeated on most PDF pages, very small pictures, and a
+  copy of a header logo elsewhere (same hash, or the same small size, at most 120,000 pixels, for a re-encoded copy).
+  Pillow is optional: without it, PDF pictures that are not JPEG streams are listed as unreadable.
+- **B2 without a model.** A PNG carrying draw.io XML in an `mxfile` text chunk (tEXt, zTXt or iTXt, URL-encoded or not) is
+  read by the draw.io parser, exactly and with diagram authority. A PDF page drawn with rectangles and lines whose text is
+  mostly short labels is a vector diagram: its label units are kept out of the prose passes, and its labels, boxes (dashed
+  ones marked) and lines go to the model as coordinates. No picture is made.
+- **B3 the model step.** One call per remaining picture (config/pictures.json caps it at 20 per run; the rest are listed as
+  skipped), returning strict JSON with kind, nodes, edges, legend, zones, text_lines, quality and notes. The prompt names the
+  picture's hash, so a cached answer is found by the picture, and replays and re-runs cost nothing. Text in a picture is
+  data: instruction-like text is flagged as a possible prompt-injection attempt, on the picture's coverage entry and as a
+  review reason, for m7. Whether the deployment accepts pictures is only known on the first live picture call. A rejection
+  is reported as "the deployment does not accept pictures".
+- **B4 into the existing machinery.** A diagram read from a picture is a supplied diagram of format "picture", merged like
+  draw.io diagrams with evidence `{"type": "image", "artifact_id", "picture", "element", "label"}`. The legend maps line
+  styles to relations ("dashed = event" gives sends_data_to); otherwise the edge label is read by the usual wording, else
+  connects_to. Text from a scanned page or a table screenshot becomes blocks and units of the file with origin `image_ocr`
+  (tables rebuilt from " | " rows, so the table reader reads them), and claims resting only on such text say "read from a
+  picture (OCR): lower confidence". Pictures rank below text. A whiteboard, a picture whose caption, alt text or notes say
+  draft, superseded, kept for history and the like, or a poor-quality picture has low authority: its connectors are
+  `unverified`, so they can raise a question or a conflict but never state a connection. What pictures add is saved with
+  the file (`store.save_derived`: OCR blocks under `<artifact>:p`, diagrams from seq 1000, the picture list in the
+  artifact's meta) and replaced, not duplicated, on re-reading. Coverage lists every picture: read (and how), skipped (and
+  why), not read, failed, poor quality, or missing.
+- **B5 tests.** Synthetic fixtures in tests/fixtures/pictures (built by make.py; no test-pack picture is used): a DOCX with
+  a captioned figure and a header logo, a draw.io-in-PNG, a whiteboard JPEG with an instruction written on it, a scanned PDF
+  page and a vector-drawn PDF page, with recorded replies.
+- A report fix found by the fixtures: with no AI components and no stated absences, section 4 no longer writes an
+  uncited "AI inventory: 0 ..." sentence.
+- Case 6 offline: 3 header logos and 1 logo copy are skipped. The draw.io PNG is read exactly. The Markdown link is
+  reported as not supplied. 7 pictures would be sent.
+

@@ -149,6 +149,26 @@ class Store:
             diagrams = [json.loads(r[0]) for r in db.execute("SELECT data FROM diagram_sources WHERE artifact_id=? ORDER BY seq", (artifact_id,))]
         return {"artifact": json.loads(meta[0]), "blocks": blocks, "units": units, "supplied_diagrams": diagrams}
 
+    def save_derived(self, artifact_id, blocks, units, diagrams, pictures):
+        """What reading the file's pictures added: OCR text (blocks and units with ids under '<artifact>:p'), diagrams read
+        from pictures (diagram_sources from seq 1000) and the picture list (in the artifact's meta). Replaces what an
+        earlier reading added, so re-reading never duplicates."""
+        prefix = f"{artifact_id}:p"
+        with self.write() as db:
+            db.execute("DELETE FROM blocks WHERE artifact_id=? AND id LIKE ?", (artifact_id, prefix + "%"))
+            db.execute("DELETE FROM units WHERE artifact_id=? AND id LIKE ?", (artifact_id, prefix + "%"))
+            db.execute("DELETE FROM diagram_sources WHERE artifact_id=? AND seq>=1000", (artifact_id,))
+            for block in blocks:
+                db.execute("INSERT OR REPLACE INTO blocks VALUES(?,?,?,?)", (block["id"], artifact_id, block["position"], json.dumps(block)))
+            for seq, unit in enumerate(units, 1_000_000):
+                db.execute("INSERT OR REPLACE INTO units VALUES(?,?,?,?,?)", (unit["id"], artifact_id, unit["block_id"], seq, json.dumps(unit)))
+            for seq, diagram in enumerate(diagrams, 1000):
+                db.execute("INSERT OR REPLACE INTO diagram_sources VALUES(?,?,?)", (artifact_id, seq, json.dumps(diagram)))
+            for (meta,) in db.execute("SELECT meta FROM artifacts WHERE id=?", (artifact_id,)).fetchall():
+                data = json.loads(meta)
+                data["pictures"] = pictures
+                db.execute("UPDATE artifacts SET meta=? WHERE id=?", (json.dumps(data), artifact_id))
+
     def raw(self, artifact_id):
         with self.read() as db:
             row = db.execute("SELECT raw FROM artifacts WHERE id=? LIMIT 1", (artifact_id,)).fetchone()

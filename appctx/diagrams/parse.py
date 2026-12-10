@@ -120,6 +120,8 @@ def parse(diagram):
             return parse_mermaid(diagram["text"])
         if diagram["format"] == "drawio":
             return parse_drawio(diagram["text"])
+        if diagram["format"] == "picture":         # read from a picture by the model: already nodes and edges
+            return diagram["parsed"]
     except (ET.ParseError, ValueError, zlib.error, UnicodeDecodeError):
         pass
     return {"nodes": [], "edges": []}

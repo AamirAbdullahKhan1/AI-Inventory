@@ -17,7 +17,8 @@ def phase_config():
 
 
 def units_of(claim):
-    return [p.get("unit_id") or p.get("element_id") for p in claim.get("evidence", []) if p.get("unit_id") or p.get("element_id")]
+    return [p.get("unit_id") or p.get("element_id") or p.get("element") for p in claim.get("evidence", [])
+            if p.get("unit_id") or p.get("element_id") or p.get("element")]
 
 
 def fact(entity, field):
@@ -257,8 +258,9 @@ def component_inventory(section, ctx):
     section["text"].append(sentence(f"Application inventory: {plural(len(application), 'item')}"
                                     + (f", {len(unknown)} with an unknown category (review)" if unknown else "") + ".",
                                     [i["ref"] for i in application]))
-    section["text"].append(sentence(f"AI inventory: {plural(len(ai), 'AI component')} and {plural(len(absences), 'stated absence')}.",
-                                    [i["ref"] for i in ai], [a["ref"] for a in absences]))
+    if ai or absences:          # with neither, there is nothing to cite: section 4 says only what the documents name
+        section["text"].append(sentence(f"AI inventory: {plural(len(ai), 'AI component')} and {plural(len(absences), 'stated absence')}.",
+                                        [i["ref"] for i in ai], [a["ref"] for a in absences]))
     if not application and not ai:
         section["items"] = []
         section["text"] = []

@@ -312,7 +312,7 @@ def actors(ctx):
 
 def connects_to(ctx):
     for key, rel in list(ctx.relationships.items()):
-        if rel["relation"] == "connects_to" and not any(p.get("type") == "diagram" for p in rel["evidence"]):
+        if rel["relation"] == "connects_to" and not any(p.get("type") in ("diagram", "image") for p in rel["evidence"]):
             ctx.relationships.pop(key)
             ctx.rejected.append({"artifact_id": (rel["sources"] or [None])[0], "proposal": {"from_id": rel["from"], "relation": rel["relation"],
                                  "to_id": rel["to"]}, "reason": "connects_to comes only from a diagram connector",

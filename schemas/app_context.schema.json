@@ -670,6 +670,35 @@
               "type": "string"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "artifact_id",
+            "picture",
+            "element",
+            "label"
+          ],
+          "properties": {
+            "type": {
+              "const": "image"
+            },
+            "artifact_id": {
+              "type": "string"
+            },
+            "picture": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "element": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            }
+          }
         }
       ]
     },

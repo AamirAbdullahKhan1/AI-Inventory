@@ -60,9 +60,17 @@ def apply_authority(entities, excluded_units, index):
     return dropped
 
 
-def coverage_for(doc, ledger, entities, relationship_unreviewed, sent_failed):
+def picture_only_coverage(ledger, pictures):
+    artifact = ledger["artifact"]
+    return {"artifact_id": artifact["artifact_id"], "filename": artifact["filename"], "blocks": 0, "units": 0, "tables_found": 0,
+            "units_with_a_record": 0, "units_unprocessed": 0, "units_without_record": 0, "regions_not_read": [],
+            "pages_unread": [], "candidate_relationship_sentences_not_reviewed": 0, "unprocessed_share": 0.0,
+            "pictures": pictures}
+
+
+def coverage_for(doc, ledger, entities, relationship_unreviewed, sent_failed, pictures=None):
     units = ledger["units"]
-    body = [u for u in units if u["origin"] in ("body", "table_cell", "text_box")]
+    body = [u for u in units if u["origin"] in ("body", "table_cell", "text_box", "image_ocr")]
     referenced = set()
     for entity in entities.values():
         if doc.aid in entity["sources"]:
@@ -74,9 +82,12 @@ def coverage_for(doc, ledger, entities, relationship_unreviewed, sent_failed):
             "tables_found": artifact.get("counts", {}).get("tables_found", 0),
             "units_with_a_record": len([u for u in units if u["id"] in referenced]),
             "units_unprocessed": len(unprocessed), "units_without_record": len(units) - len(referenced) - len(unprocessed),
-            "regions_not_read": artifact.get("regions_not_read", []), "pages_unread": artifact.get("unread_pages", []),
+            "regions_not_read": [r for r in artifact.get("regions_not_read", []) if pictures is None or r["kind"] != "image"],
+            "pages_unread": [p for p in artifact.get("unread_pages", []) if not any(
+                e["page"] == p["page"] and e["status"] in ("read", "poor_quality") for e in pictures or [])],
             "candidate_relationship_sentences_not_reviewed": relationship_unreviewed,
-            "unprocessed_share": round(len(unprocessed) / len(body), 3) if body else 0.0}
+            "unprocessed_share": round(len(unprocessed) / len(body), 3) if body else 0.0,
+            "pictures": pictures or []}
 
 
 def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concurrency=4, log=lambda m: None, on_gateway=None):
@@ -91,6 +102,9 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     for item in latest:
         ledger = store.ledger(item["artifact_id"])
         ledgers.append(ledger)
+    from ..extract import picture_reading
+    log("stage: pictures")
+    picture_coverage, diagram_labels, picture_notes = picture_reading.read(store, gateway, latest, ledgers, log)
     index = verify.Index(ledgers)
     terms = glossary.build([l for l in ledgers if l["artifact"].get("role") == "document"], index)   # before extraction, by rules
     log(f"glossary: {len(terms)} line(s) from all documents")
@@ -98,10 +112,15 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     modeled = provider.mode != "off"
     for item, ledger in zip(latest, ledgers):
         role = ledger["artifact"].get("role")
-        if role != "document":
-            file_status[item["artifact_id"]] = "not_parsed" if role == "image" else "parsed"
+        read_text = any(u.get("origin") == "image_ocr" for u in ledger["units"])
+        if role != "document" and not read_text:          # a picture upload is a document only when text was read from it
+            pictures_read = any(e["status"] in ("read", "poor_quality") for e in picture_coverage.get(item["artifact_id"], []))
+            file_status[item["artifact_id"]] = "parsed" if role != "image" or pictures_read else "not_parsed"
             continue
         doc = passes.Doc(app["name"], ledger)
+        mine = {u["id"] for u in ledger["units"]} & diagram_labels
+        doc.skip_inventory |= mine                          # labels of a vector-drawn diagram are not prose
+        doc.skip_facts |= mine
         docs.append(doc)
         records, gone = analyse(index, ledger, as_of)
         authority_records += records
@@ -126,6 +145,13 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     log("stage: checking evidence and merging")
     entities, suggestions = merge(app["name"], docs)
     dropped = apply_authority(entities, excluded, index)
+    ocr = {u["id"] for u in index.units.values() if u.get("origin") == "image_ocr"}
+    for entity in entities.values():                      # text read from a picture is lower confidence: say so on the claim
+        for claims in entity["claims"].values():
+            for claim in claims:
+                if claim["evidence"] and all(p.get("unit_id") in ocr for p in claim["evidence"]):
+                    note = "read from a picture (OCR): lower confidence"
+                    claim["note"] = f"{claim['note']}; {note}" if claim.get("note") and note not in claim["note"] else note
     if modeled:
         features.group_features(gateway, app["name"], entities, index)
     ordered = sorted(entities.values(), key=lambda e: (e["type"], e["name"].casefold(), e["id"]))
@@ -166,7 +192,12 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     failures = [dict(f, artifact_id=doc.aid) for doc in docs for f in doc.failed_sections]
     for doc in docs:
         mine = [f for f in failures if f["artifact_id"] == doc.aid]
-        coverages.append(coverage_for(doc, doc.ledger, entities, unreviewed_by_doc.get(doc.aid, 0), mine))
+        coverages.append(coverage_for(doc, doc.ledger, entities, unreviewed_by_doc.get(doc.aid, 0), mine,
+                                      picture_coverage.get(doc.aid)))
+    covered = {c["artifact_id"] for c in coverages}
+    for item, ledger in zip(latest, ledgers):              # picture uploads and diagram files with pictures
+        if item["artifact_id"] in picture_coverage and item["artifact_id"] not in covered:
+            coverages.append(picture_only_coverage(ledger, picture_coverage[item["artifact_id"]]))
         file_status[doc.aid] = ("failed" if mine and len(mine) >= 1 and not doc.entities else
                                 "extracted" if any(doc.aid in e["sources"] for e in entities.values()) else
                                 "no_entities_extracted" if modeled else "parsed")
@@ -205,7 +236,10 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     if any(c["regions_not_read"] or c["pages_unread"] for c in coverages if any(
             r.get("kind") not in ("image",) for r in c["regions_not_read"]) or c["pages_unread"]):
         problems.append("parts of a document were not read")
-    review_reasons = []
+    review_reasons = list(dict.fromkeys(picture_notes))
+    unread = [e for c in coverages for e in c.get("pictures", []) if e["status"] in ("not_read", "failed")]
+    if unread:
+        problems.append(f"{len(unread)} picture(s) were not read ({'; '.join(sorted({e['reason'] for e in unread})[:2])})")
     if conflict_rows:
         review_reasons.append(f"{len(conflict_rows)} conflict(s)")
     if suggestion_rows:

@@ -352,6 +352,7 @@ function goToSource(point) {
 
 // ---------- shared pieces ----------
 function quoteBox(point) {
+  if (point.type === "image") return el("div", { class: "quote" }, point.label, el("cite", null, `picture ${point.picture + 1}, element ${point.element} (read by the model)`));
   if (point.type === "diagram") return el("div", { class: "quote" }, point.label, el("cite", null, `diagram element ${point.element_id}`));
   const file = state.doc.sources.find((s) => s.artifact_id === point.artifact_id);
   return el("div", { class: "quote" }, point.quote,

@@ -42,6 +42,9 @@ class Truncated(ModelError):
     """The reply hit the output limit; the caller should split the section and retry."""
 
 
+IMAGE_TOKENS = 1100            # a high-detail picture, roughly, for budget checks before sending
+
+
 @dataclass
 class Request:
     pass_name: str
@@ -52,10 +55,11 @@ class Request:
     schema: dict
     schema_name: str
     fake_context: dict = field(default_factory=dict)   # unit and entity tables, used only to resolve fake templates
+    images: tuple = ()        # (mime type, base64 data) sent with the user message; the cache key uses the hash in `user`
 
     @property
     def estimated_tokens(self):
-        return (len(self.system) + len(self.user)) // CHARS_PER_TOKEN + 1
+        return (len(self.system) + len(self.user)) // CHARS_PER_TOKEN + 1 + IMAGE_TOKENS * len(self.images)
 
 
 @dataclass

@@ -1,0 +1,4 @@
+{
+  "_about": "Pictures read per run. Pictures beyond the limit are listed in coverage as skipped. Decoration (header and footer pictures, pictures repeated on most pages, very small pictures) is never sent.",
+  "max_pictures_per_run": 20
+}

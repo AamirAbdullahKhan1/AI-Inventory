@@ -145,6 +145,11 @@ def walk_items(items):
 
 
 def check_point(point, index):
+    if point.get("type") == "image":
+        actual = index.diagram_labels.get((point.get("artifact_id"), point.get("element")))
+        if actual is None:
+            return "picture element does not exist"
+        return None if actual == point.get("label") else "picture label does not match the element"
     if point.get("type") == "diagram":
         actual = index.diagram_labels.get((point.get("artifact_id"), point.get("element_id")))
         if actual is None:
