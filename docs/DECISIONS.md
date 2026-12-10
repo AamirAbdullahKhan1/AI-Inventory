@@ -296,3 +296,24 @@ Case 6: four pictures inside the DOCX files, one scanned PDF page and the two pi
   addition is optional.
 - Cases 1 and 2 replay unchanged: 0.979 / 0.825 and 0.985 / 0.849. Tests in tests/ name no test-pack entity.
 
+### Part A live re-run (Cases 1, 2, 5) and two corrections
+
+Live, reusing every recorded answer whose request did not change: Case 1 sent 5 calls (1,181 input / 186 output tokens),
+Case 2 sent 10 (2,346 / 555), and Case 5 sent 20 (40,423 / 6,856).
+
+| Case | Before round | After Part A, live | After the corrections (replay of those answers) |
+|---|---|---|---|
+| 1 ClaimPilot | 0.979 / 0.825 | 0.971 / 0.824 | 0.979 / 0.825 |
+| 2 TalentLens | 0.985 / 0.849 | 0.947 / 0.849 | 0.985 / 0.849 |
+| 5 ShipWise | 0.641 / 0.601 | 0.949 / 0.680 | 0.956 / 0.683 |
+
+(Recall / strict precision.) Two corrections, both from the tuning cases:
+- **The conflict check is advisory when the rules established the conflict.** It dismissed "approval above GBP 2,500"
+  against "above GBP 5,000" ("does not exclude") and "OAuth 2.0" against "an SSH key" for one integration ("separate
+  channels"). Now it removes only a free-text conflict it says is about a different attribute or thing. Where both values
+  are in the attribute taxonomy, or durations or amounts differ, its verdict stays on the conflict for the reviewer. This
+  is a deliberate departure from "keep only if yes".
+- **Permitted data means a permission.** The search accepted data flows ("reads from Resume Blob Storage") and even a
+  prohibition ("never reads from ...") as permitted data. Its meaning and trigger words now ask for an explicit permission
+  or limit. The changed search prompts have not yet been answered live.
+

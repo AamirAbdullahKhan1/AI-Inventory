@@ -151,7 +151,8 @@ def conflicts(entities, index):
                          (artifacts[a] != artifacts[b] or len(artifacts[a]) > 1)]
                 if pairs:
                     a, b = pairs[0]
-                    out.append(row(entity, field, groups[a][0], groups[b][0], index))
+                    out.append(dict(row(entity, field, groups[a][0], groups[b][0], index),
+                                    _by_rule=a[0] == b[0] == "set"))     # both values named in the attribute taxonomy
         for field in ENUMERABLE:
             if entity["type"] == "integration" and field in COMPARED:
                 continue
@@ -176,7 +177,8 @@ def conflicts(entities, index):
             if not pairs:
                 continue
             a, b = pairs[0]
-            out.append(row(entity, field, groups[a][0], groups[b][0], index))
+            out.append(dict(row(entity, field, groups[a][0], groups[b][0], index),
+                            _by_rule=field in NUMERIC or (field in WORDED and any(ch.isdigit() for ch in a + b))))
     return out
 
 
