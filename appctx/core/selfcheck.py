@@ -11,8 +11,17 @@ SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "app_context.sch
 CLASSIFIED = {"modality", "polarity", "kind", "autonomy"}
 
 
-def load_schema():
+def read_schema():
     return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+# Read once, when this code is loaded: a long-running server then always checks a document against the schema that matches
+# the code that built it, even if the files on disk are updated while it runs (a newer schema would reject an older document).
+SCHEMA = read_schema()
+
+
+def load_schema():
+    return SCHEMA
 
 
 def all_entities(doc):

@@ -97,6 +97,11 @@ in the accuracy round; this milestone adds the rest. Decisions:
   merge step already lists it as a review item (`category_merge`), so it is kept, not merged.
 Eval unchanged by replay: Case 1 recall 0.979, precision 0.825 (features 1.0, requirements 0.96, data entities 1.0); Case 2 recall
 0.985, precision 0.849. Replays identical; selfcheck 0 failures.
+M6 follow-up: a server started before the m6 update built documents without `report` while self-check read the new schema from
+disk, so the run failed at the last step ("'report' is a required property"). The schema is now read once with the code, so a
+running server always checks against the schema that matches its own code; the server also notices when its code, schema or
+config change after it starts, shows a banner and refuses new runs until it is restarted. UI fix: the Results screen switched
+application before the new results had loaded, so a failed load showed the previous application's results under the new name.
 
 **Next:** M6 (taxonomy, admission rules, one entity one type, the ten-section `report` view). Case 2 runs live only when the user says so.
 

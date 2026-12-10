@@ -319,8 +319,10 @@ const NAV = [["summary", "1. Summary"], ["users", "2. Users and roles"], ["flow"
 const OLD_TABS = { overview: "summary", ai: "inventory", arch: "flow", issues: "questions" };
 async function openResults(name, section) {
   if (state.app !== name || !state.doc) {
+    state.doc = null;                         // never show one application's results under another's name
+    const doc = await api("GET", `applications/${enc(name)}/context`);
     state.app = name;
-    state.doc = await api("GET", `applications/${enc(name)}/context`);
+    state.doc = doc;
   }
   section = OLD_TABS[section] || section;
   state.tab = NAV.some((n) => n[0] === section) ? section : "summary";
@@ -830,6 +832,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", htmlLabels: false, flowchart: { htmlLabels: false }, theme: "neutral" });
   const settings = await api("GET", "settings").catch(() => ({ dev: false }));
   state.dev = !!settings.dev;
+  if (settings.restart_needed) document.body.prepend(el("div", { class: "warn", role: "alert" },
+    el("strong", null, "This app was updated after it started. "), "Stop it and start it again (python -m appctx serve) before running an analysis."));
   state.config = await api("GET", "phases");
   const toggle = $("review-mode");
   toggle.checked = state.reviewMode; toggle.setAttribute("aria-checked", String(state.reviewMode));

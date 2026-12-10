@@ -19,6 +19,22 @@ ACTIVE = {}
 ACTIVE_LOCK = Lock()
 
 
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def code_stamp():
+    """Newest modification time of the engine code, schema and config. A running server keeps the code it started with."""
+    files = [*(ROOT / "appctx").rglob("*.py"), *(ROOT / "schemas").glob("*.json"), *(ROOT / "config").glob("*.json")]
+    return max((f.stat().st_mtime for f in files if f.is_file()), default=0.0)
+
+
+STARTED_WITH = code_stamp()
+
+
+def code_changed():
+    return code_stamp() > STARTED_WITH
+
 class Problem(Exception):
     def __init__(self, status, message):
         super().__init__(message)
@@ -108,7 +124,7 @@ def make_handler(data_dir, port, dev=False):
                 return self.json(200, {"defaults": limits.defaults(), "ceilings": limits.ceilings, "priced": limits.priced,
                                        "session": {**store.session_usage(), "limit": SESSION_INPUT_LIMIT}})
             if method == "GET" and parts == ["settings"]:
-                return self.json(200, {"dev": dev})
+                return self.json(200, {"dev": dev, "restart_needed": code_changed()})
             if method == "GET" and parts == ["phases"]:
                 from ..core.phases import load_config
                 config = load_config()
@@ -161,6 +177,9 @@ def make_handler(data_dir, port, dev=False):
                 return self.json(200, service.preview(store, name))
             if method == "GET" and rest == ["estimate"]:
                 return self.json(200, service.estimate(store, name))
+            if method == "POST" and rest == ["runs"] and code_changed():
+                return self.json(409, {"error": "The app was updated after it started. Stop it and start it again "
+                                                "(python -m appctx serve), then run the analysis."})
             if method == "POST" and rest == ["runs"]:
                 payload = json.loads(self.body(1_000_000) or b"{}")
                 return self.start(app, payload)
