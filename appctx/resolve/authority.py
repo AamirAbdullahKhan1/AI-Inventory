@@ -6,13 +6,24 @@ import re
 from ..extract import verify
 
 INCLUDED = {"approved", "final", "baselined", "current", "released", "accepted", "signed off", "active"}
-EXCLUDED = {"proposed", "draft", "superseded", "unapproved", "obsolete", "deprecated", "withdrawn", "retired", "rejected", "not yet effective"}
+EXCLUDED = {"proposed", "draft", "superseded", "unapproved", "obsolete", "deprecated", "withdrawn", "retired", "rejected", "not yet effective",
+            "kept for history", "historical", "archived", "no longer applies", "no longer used", "no longer in use", "out of date"}
+HISTORY_WORDS = "superseded|withdrawn|retired|obsolete|deprecated|kept for history|historical|archived|no longer applies|no longer used"
 STATUS_WORD = "|".join(sorted(INCLUDED | EXCLUDED, key=len, reverse=True))
 STATUS_INLINE = re.compile(r"\b(?:document\s+|doc\s+)?status\s*[:\-–—]\s*(?P<s>[A-Za-z]+(?: [A-Za-z]+){0,3})", re.I)
 HEADING_STATUS = re.compile(rf"\((?P<s>(?:not\s+(?:yet\s+)?approved|{STATUS_WORD}|proposed)[^)]{{0,40}})\)\s*$", re.I)
 LEAD_IN = re.compile(rf"^\W*(?P<s>proposed(?:,\s*not (?:yet )?approved)?|not (?:yet )?approved|{STATUS_WORD})\s*:\s+\S", re.I)
 DOC_STATUS = re.compile(rf"^\W*(?:document\s+)?status\W*[:\-]?\s*(?P<s>{STATUS_WORD}|[A-Za-z ]{{3,30}})\W*$", re.I)
 SECTION_NOTE = re.compile(rf"\bthis\s+(?P<scope>section|document|page)\s+(?:is|has been|was)\s+(?:now\s+)?(?:marked\s+as\s+)?(?P<s>{STATUS_WORD})\b", re.I)
+HEADING_EDGE = re.compile(rf"^\W*(?:[A-Z]?\d+(?:\.\d+)*\.?\s+)?\[?(?P<s>{HISTORY_WORDS})\]?\s*[:\-–—]\s*\S|"
+                          rf"\s[\-–—:]\s*\[?(?P<t>{HISTORY_WORDS})\]?\s*$|\[(?P<u>{HISTORY_WORDS})\]", re.I)
+HISTORY_NOTE = re.compile(r"\b(?:kept|retained|included|left|shown)\s+(?:here\s+)?(?:only\s+)?(?:for\s+(?:history|historical reference|"
+                          r"the record|reference only)|as (?:a )?historical (?:record|reference))\b|"
+                          rf"\b(?:this|the following|these)\b[^.]{{0,40}}\b(?:is|are|was|were|has been|have been)\s+(?:now\s+)?"
+                          rf"(?P<s>{HISTORY_WORDS})\b", re.I)
+NOT_CHOSEN = re.compile(r"\b(?:was|were|has been|have been|is|are)\s+(?:\w+\s+){0,2}?(?:discussed|considered|proposed|evaluated|"
+                        r"suggested|raised|looked at|reviewed)\b[^.;]{0,50}?\b(?:(?:but|and)\s+)?(?:was\s+|were\s+)?(?:not approved|rejected|"
+                        r"not (?:chosen|selected|adopted|pursued|taken forward)|ruled out|dropped|turned down)\b", re.I)
 EFFECTIVE = re.compile(r"\b(?:effective|applies|takes effect)\s+(?:from|on|as of)\s+(?P<d>\d{4}-\d{2}-\d{2})", re.I)
 MONTHS = {m: i for i, m in enumerate("january february march april may june july august september october november december".split(), 1)}
 
@@ -42,6 +53,28 @@ def front_matter(block, ledger):
     return tables_before < FRONT_TABLES and position <= max(10, len(blocks) // 5)
 
 
+WONT = re.compile(r"^\W*(?:won'?t|will not|wont)(?:\s+have)?\b", re.I)
+STATUS_HEADER = re.compile(r"^(?:(?:document|doc|requirement|req\.?|item|row)\s+)?status$", re.I)
+PRIORITY_HEADER = re.compile(r"^(?:moscow(?:\s+priority)?|priority(?:\s*\(moscow\))?)$", re.I)
+
+
+def status_columns(units, blocks):
+    """(block id, column, 'status'|'priority') for header cells naming a status or MoSCoW priority column."""
+    out = []
+    for unit in units:
+        if unit["origin"] != "table_cell":
+            continue
+        block = blocks[unit["block_id"]]
+        if unit.get("row") not in block["metadata"].get("header_rows", [0]):
+            continue
+        text = " ".join(unit["text"].split()).strip(" :*")
+        if STATUS_HEADER.match(text):
+            out.append((block["id"], unit.get("column"), "status"))
+        elif PRIORITY_HEADER.match(text):
+            out.append((block["id"], unit.get("column"), "priority"))
+    return out
+
+
 def effect_of(status):
     """Included / excluded by the leading words of the status ('Approved for build' is approved; 'Draft v0.3' is a draft)."""
     status = " ".join(status.lower().replace(",", " ").split())
@@ -57,6 +90,23 @@ def analyse(index, ledger, as_of):
     aid = artifact["artifact_id"]
     units, blocks = ledger["units"], {b["id"]: b for b in ledger["blocks"]}
     records, excluded, doc_status_seen = [], set(), False
+    for block_id, column, kind in status_columns(units, blocks):
+        # every row of a status (or MoSCoW priority) column has its own status: only an excluded row is listed
+        rows = [u for u in units if u["block_id"] == block_id and u.get("column") == column
+                and u.get("row") not in blocks[block_id]["metadata"].get("header_rows", [0])]
+        if len(rows) < 2:
+            continue
+        for cell in rows:
+            value = " ".join(cell["text"].split())
+            if not value or LIST_OF_VALUES.search(value):
+                continue
+            effect = "excluded" if (kind == "priority" and WONT.match(value)) else effect_of(value) if kind == "status" else None
+            if effect != "excluded":
+                continue
+            records.append({"artifact_id": aid, "filename": artifact["filename"], "scope": "row", "section": None,
+                            "status": value if kind == "status" else f"{value} (MoSCoW: not in this release)",
+                            "effect": "excluded", "evidence": verify.unit_evidence(index, cell)})
+            excluded.update(u["id"] for u in units if u["block_id"] == block_id and u.get("row") == cell.get("row"))
     for number, unit in enumerate(units):
         text = " ".join(unit["text"].split())
         status, scope = None, None
@@ -71,25 +121,32 @@ def analyse(index, ledger, as_of):
             if target is None or LIST_OF_VALUES.search(value):
                 pass          # "Draft / Sent / Paid": the values a field can take, not the status of anything
             elif in_header and len(rows) > 1:
-                # a status column (revision history, a requirement or field table): each row has its own status
-                status, scope, source = value, "row", target
+                pass          # a status column: every row was read above
             else:
                 status, scope, source = value, ("document" if front_matter(block, ledger) else "section"), target
         elif unit["origin"] in ("body", "header", "footer") and len(text) < 140 and (m := STATUS_INLINE.search(text)):
             status, scope, source = m["s"], "document", unit
         elif unit["kind"] == "heading" and (m := HEADING_STATUS.search(text)):
             status, scope, source = m["s"], "section", unit
+        elif unit["kind"] == "heading" and (m := HEADING_EDGE.search(text)):
+            status, scope, source = (m["s"] or m["t"] or m["u"]), "section", unit
         elif (m := LEAD_IN.match(text)):
             status, scope, source = m["s"], "statement", unit
         elif (m := SECTION_NOTE.search(text)):
             status, scope, source = m["s"], ("document" if m["scope"].lower() == "document" else "section"), unit
+        elif unit["origin"] in ("body", "table_cell") and NOT_CHOSEN.search(text):
+            status, scope, source = "rejected (discussed and not approved)", "statement", unit
+        elif unit["origin"] == "body" and (m := HISTORY_NOTE.search(text)):
+            # "kept for history" / "the following was superseded": the rest of this section is history, listed not merged
+            status, scope, source = (m["s"] or "kept for history"), "section", unit
         if status is None:
             continue
         effect = effect_of(status)
         effective_date = EFFECTIVE.search(text)
         if effective_date and (when := parse_date(effective_date["d"])) and when > as_of:
             effect, status = "excluded", f"not yet effective ({when.isoformat()})"
-        section = blocks[source["block_id"]]["heading_path"][-1:] if scope == "section" else []
+        path = list(blocks[source["block_id"]]["heading_path"]) if scope == "section" else []
+        section = path[-1:]
         records.append({"artifact_id": aid, "filename": artifact["filename"], "scope": scope, "section": section[0] if section else None,
                         "status": status, "effect": effect, "evidence": verify.unit_evidence(index, source)})
         if scope == "document":
@@ -102,8 +159,8 @@ def analyse(index, ledger, as_of):
         elif effect == "excluded" and scope == "statement":
             excluded.add(source["id"])
         elif effect == "excluded":
-            for other in units:
-                if scope == "document" or blocks[other["block_id"]]["heading_path"][-1:] == section:
+            for other in units:      # a section's status covers its subsections too
+                if scope == "document" or (path and list(blocks[other["block_id"]]["heading_path"][:len(path)]) == path):
                     excluded.add(other["id"])
     if not doc_status_seen:
         records.append({"artifact_id": aid, "filename": artifact["filename"], "scope": "document", "section": None,

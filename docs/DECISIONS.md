@@ -419,3 +419,21 @@ Case 2 sent 10 (2,346 / 555), and Case 5 sent 20 (40,423 / 6,856).
   The diagram's edge is redrawn dashed. Cases 1 and 2 are unchanged. Case 5 replay: conflicts 2/5 to 3/5, with one extra.
 - Fix: the Part B pipeline edit had moved the per-file status line out of its loop, so only the last document got a status.
 
+
+## Round 3: superseded content and things outside the system's scope
+
+- **Bug fixed.** For a table with a Status column, only the first data row's status was read; every later row was ignored.
+  Every row of a status column is now read, and each excluded row is listed. A status cell on its own (not a column) works
+  as before.
+- **MoSCoW.** A row whose priority column (Priority, MoSCoW) says "Won't" or "Won't have" is not in this release. It is
+  listed as excluded, not merged.
+- **History markers.** The excluded words now include kept for history, historical, archived, no longer applies/used and
+  out of date. A heading carries a status at either end ("Old flow - kept for history", "[Superseded] Batch export",
+  "Withdrawn: ..."). A body note ("This section is kept for history only", "the following was superseded") marks the rest
+  of its section.
+- A section's status now covers its subsections (the whole heading path, not only the last heading).
+- **Discussed and not approved.** A passage saying something was discussed, considered, proposed or evaluated and not
+  approved, rejected, not chosen or ruled out is excluded as a statement. Options-considered, market-comparison,
+  future-ideas and out-of-scope sections are handled by section roles.
+- **Measured.** Cases 1, 2 and ParcelPoint are unchanged. On Case 5 (replay, old documents), the "superseded content
+  listed, not merged" check goes from FAIL to ok.
