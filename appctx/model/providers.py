@@ -75,6 +75,17 @@ def effort_variant():
     return os.environ.get("AZURE_OPENAI_REASONING_EFFORT", "").strip()
 
 
+PICTURE_PASSES = ("picture", "picture_vector")
+
+
+def route(request, main, vision, variant):
+    """(deployment, effort variant) for a request: picture requests go to the vision deployment when one is set. A separate
+    vision deployment gets no reasoning-effort setting (models without reasoning reject it)."""
+    if vision and vision != main and request.pass_name in PICTURE_PASSES:
+        return vision, ""
+    return main, variant
+
+
 def cache_key(deployment, request, variant=""):
     parts = [deployment, request.system, request.user, request.schema] + ([f"reasoning_effort={variant}"] if variant else [])
     packed = json.dumps(parts, sort_keys=True, ensure_ascii=False)
@@ -107,7 +118,8 @@ class Cache:
             scratch = self.path(key).with_suffix(".tmp")
             scratch.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
             scratch.replace(self.path(key))
-            (self.directory / "_deployment.txt").write_text(deployment, encoding="utf-8")
+            if request.pass_name not in PICTURE_PASSES:
+                (self.directory / "_deployment.txt").write_text(deployment, encoding="utf-8")
 
     def delete_for(self, artifact_ids):
         removed = 0
@@ -279,10 +291,13 @@ class ReplayProvider:
     mode = "replay"
 
     def __init__(self, cache, deployment):
+        import os
         self.cache, self.deployment = cache, deployment
+        self.vision = os.environ.get("AZURE_OPENAI_VISION_DEPLOYMENT", "")
 
     def complete(self, request):
-        entry = self.cache.get(cache_key(self.deployment, request, effort_variant()))
+        deployment, variant = route(request, self.deployment, self.vision, effort_variant())
+        entry = self.cache.get(cache_key(deployment, request, variant))
         if entry is None:
             raise ModelMiss(f"replay mode has no cached answer for ({request.artifact_id}, {request.pass_name}, "
                             f"{request.index}); nothing was sent")

@@ -359,3 +359,11 @@ Case 2 sent 10 (2,346 / 555), and Case 5 sent 20 (40,423 / 6,856).
 - Case 6 offline: 3 header logos and 1 logo copy are skipped. The draw.io PNG is read exactly. The Markdown link is
   reported as not supplied. 7 pictures would be sent.
 
+
+## Round 3: a separate deployment for pictures
+
+- Optional `AZURE_OPENAI_VISION_DEPLOYMENT` (in the environment or azure.env). When it is set and differs from the main
+  deployment, the picture passes (`picture`, `picture_vector`) go to it. Every other pass uses the main deployment. The
+  cache key includes the deployment, so answers from the two deployments never mix. The reasoning-effort setting is never
+  sent to the vision deployment (models without reasoning reject it) and is not part of its cache key. Picture answers do
+  not overwrite the recorded main deployment (`cache/_deployment.txt`). Replays route picture requests the same way.

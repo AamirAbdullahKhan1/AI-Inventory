@@ -3,7 +3,7 @@ import json
 from time import monotonic, sleep
 from urllib import error, parse, request as urlrequest
 
-from .providers import ModelError, NotAnalysed, Result, Truncated, cache_key, check_schema, effort_variant
+from .providers import ModelError, NotAnalysed, Result, Truncated, cache_key, check_schema, effort_variant, route
 
 RETRYABLE = {408, 429, 500, 502, 503, 504}
 TOTAL_DEADLINE = 900
@@ -34,12 +34,14 @@ class LiveProvider:
                 "response_format": {"type": "json_schema", "json_schema": {"name": request.schema_name, "strict": True,
                                                                            "schema": request.schema}},
                 "max_completion_tokens": self.config.max_output_tokens}
-        if self.config.reasoning_effort:      # Some deployments reject this parameter, so it is opt-in.
+        deployment, _ = route(request, self.config.deployment, self.config.vision_deployment, "")
+        if self.config.reasoning_effort and deployment == self.config.deployment:   # opt-in; never sent to the vision deployment
             body["reasoning_effort"] = self.config.reasoning_effort
         return body
 
     def complete(self, request):
-        key = cache_key(self.config.deployment, request, effort_variant())
+        deployment, variant = route(request, self.config.deployment, self.config.vision_deployment, effort_variant())
+        key = cache_key(deployment, request, variant)
         hit = self.cache.get(key)
         if hit is not None:
             return Result(json.loads(hit["response"]), hit.get("usage", {}), "cache")
@@ -50,11 +52,12 @@ class LiveProvider:
         except ValueError:
             raise ModelError("the model reply was not valid JSON") from None
         check_schema(data, request.schema)
-        self.cache.put(key, request, text, usage, self.config.deployment)
+        self.cache.put(key, request, text, usage, deployment)
         return Result(data, usage, "live")
 
     def send(self, request):
-        url = (f"{self.config.endpoint}/openai/deployments/{parse.quote(self.config.deployment)}/chat/completions"
+        deployment, _ = route(request, self.config.deployment, self.config.vision_deployment, "")
+        url = (f"{self.config.endpoint}/openai/deployments/{parse.quote(deployment)}/chat/completions"
                f"?api-version={parse.quote(self.config.api_version)}")
         payload = json.dumps(self.body(request)).encode("utf-8")
         started = monotonic()

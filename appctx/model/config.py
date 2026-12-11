@@ -4,7 +4,8 @@ import os
 from pathlib import Path
 
 NAMES = ("AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_DEPLOYMENT", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_API_VERSION",
-         "AZURE_OPENAI_REASONING_EFFORT", "AZURE_OPENAI_MAX_OUTPUT_TOKENS", "AZURE_OPENAI_TIMEOUT")
+         "AZURE_OPENAI_REASONING_EFFORT", "AZURE_OPENAI_MAX_OUTPUT_TOKENS", "AZURE_OPENAI_TIMEOUT",
+         "AZURE_OPENAI_VISION_DEPLOYMENT")
 DEFAULT_VERSION = "2024-08-01-preview"
 
 
@@ -17,6 +18,7 @@ class AzureConfig:
     reasoning_effort: str = ""
     max_output_tokens: int = 16000
     timeout: int = 600
+    vision_deployment: str = ""      # optional: the deployment that reads pictures; the main deployment when empty
 
     def __repr__(self):
         return f"AzureConfig(endpoint={self.endpoint!r}, deployment={self.deployment!r}, api_key=<redacted>)"
@@ -53,7 +55,7 @@ def load_config(root=None, env_file=None):
             return default
     return AzureConfig(values.get(NAMES[0], "").rstrip("/"), values.get(NAMES[1], ""), values.get(NAMES[2], ""),
                        values.get(NAMES[3]) or DEFAULT_VERSION, values.get(NAMES[4], ""),
-                       whole(NAMES[5], 16000), whole(NAMES[6], 600))
+                       whole(NAMES[5], 16000), whole(NAMES[6], 600), values.get(NAMES[7], ""))
 
 
 def deployment_name(root, data_dir):
