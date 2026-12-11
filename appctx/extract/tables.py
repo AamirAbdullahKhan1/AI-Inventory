@@ -215,6 +215,9 @@ class Reader:
                                                           note=f"no modal word (must, should, may) or priority found for {unit['id']}")]
         if "kind" not in entity["claims"]:
             by_id = roles.kind_from_id(entity.get("authored_id"), doc.ledger["artifact"].get("doc_type"))
+            topic = cues.requirement_kind(text)
+            if by_id and by_id[0] == "non_functional" and topic and topic[0] != "non_functional":
+                by_id = None      # the topic names the kind within the non-functional family
             if by_id:
                 ev_id = cell_evidence(index, grid.units(row, id_col))
                 entity["claims"]["kind"] = [ids.claim(by_id[0], "inferred", evidence=[ev_id], extractor="rule",
@@ -449,7 +452,7 @@ def cell_metric(cell, sentence=""):
 def read(doc, index):
     """Read every table of the document. Returns the number of tables read by rules."""
     reader = Reader(doc, index)
-    heading, done = "", 0
+    heading, done, previous = "", 0, None
     for block in doc.ledger["blocks"]:
         if block["kind"] == "heading":
             heading = block["original_text"]
@@ -457,9 +460,18 @@ def read(doc, index):
         if block["kind"] != "table":
             continue
         grid = Grid(doc.ledger, block)
-        if grid.header is None or len(grid.rows) < 2:
+        if grid.header is None or not grid.rows:
             continue
-        headers = {column: grid.text(grid.header, column) for column in grid.columns}
+        first = grid.text(grid.header, grid.columns[0])
+        if previous and ID_PATTERN.fullmatch(first.strip()) and len(grid.columns) == len(previous):
+            # a table continued on the next page: its first row is data, its header is the previous table's
+            headers, grid.header = dict(zip(grid.columns, previous.values())), None
+            block["metadata"]["continues_table"] = True
+        elif len(grid.rows) < 2:
+            continue
+        else:
+            headers = {column: grid.text(grid.header, column) for column in grid.columns}
+        previous = headers
         if reader.requirement_table(grid, headers) or reader.inventory_table(grid, headers, heading) or reader.transposed_table(grid, heading):
             done += 1
             doc.rule_tables.add(block["id"])

@@ -50,7 +50,8 @@ def polarity(text):
 
 KIND = (("security", r"\b(?:encrypt\w*|TLS|SSL|authenticat\w*|authoriz\w*|password\w*|access control|audit log\w*|credential\w*|secure\w*)\b"),
         ("compliance", r"\b(?:GDPR|PCI(?:-DSS)?|ISO ?27001|SOC ?2|HIPAA|regulat\w+|complian\w+)\b"),
-        ("data", r"\b(?:retain\w*|retention|personal data|PII|delete\w* after|backup\w*|data residency)\b"),
+        ("data", r"\b(?:retain\w*|retention|personal data|PII|delet\w*(?:\s+\w+){0,4}\s+after|backup\w*|data residency|"
+                 r"stored in (?:the )?[\w ]{2,30} region|used to train|training data)\b"),
         ("non_functional", r"\b(?:p9\d|latency|response time|throughput|availab\w+|uptime|per second|"
                            r"\d+(?:\.\d+)?\s?(?:ms|milliseconds|seconds|%))"))
 
@@ -111,6 +112,44 @@ def percentile_label(text, base):
     return f"p{match[1] or match[2]} {base}" if match else base
 
 
+BOUND_OPS = {"at least": ">=", "no less than": ">=", "a minimum of": ">=", "minimum of": ">=", "not less than": ">=", ">=": ">=", "≥": ">=",
+             "at most": "<=", "no more than": "<=", "not more than": "<=", "up to": "<=", "a maximum of": "<=", "maximum of": "<=",
+             "within": "<=", "<=": "<=", "≤": "<=", "under": "<", "below": "<", "less than": "<", "fewer than": "<", "<": "<",
+             "over": ">", "above": ">", "more than": ">", "greater than": ">", "in excess of": ">", ">": ">"}
+UNIT_WORDS = (r"ms|milliseconds?|seconds?|secs?|s|minutes?|mins?|hours?|hrs?|h|days?|%|percent|rps|tps|"
+              r"(?:requests?|messages?|events?|transactions?|bookings?|documents?|calls?|users?|sessions?)\s+(?:per|a|/)\s*(?:second|minute|hour|day)|"
+              r"(?:concurrent\s+)?[a-z]+s\b")
+BOUNDED = re.compile(r"(?P<op>" + "|".join(re.escape(k) for k in sorted(BOUND_OPS, key=len, reverse=True)) + r")\s+"
+                     r"(?P<value>\d[\d,]*(?:\.\d+)?)\s*(?P<unit>" + UNIT_WORDS + r")?(?![\w.]*\d)", re.I)
+RECOVERY = re.compile(r"\b(?P<name>RPO|RTO|recovery point objective|recovery time objective)\b[^.;\d]{0,40}?"
+                      r"(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>seconds?|minutes?|mins?|hours?|hrs?|h|days?)\b", re.I)
+UNIT_NAMES = (("s", r"seconds?|secs?|s"), ("ms", r"ms|milliseconds?"), ("min", r"minutes?|mins?"), ("h", r"hours?|hrs?|h"),
+              ("days", r"days?"), ("%", r"%|percent"))
+NOT_A_TARGET = re.compile(r"\b(?:version|v|release|section|page|step|phase|option|rule|table|figure|appendix|tier|level|priority)\s*$", re.I)
+
+
+def unit_name(unit):
+    unit = " ".join((unit or "").lower().split())
+    for name, pattern in UNIT_NAMES:
+        if re.fullmatch(pattern, unit):
+            return name
+    return unit
+
+
+def bounded(text):
+    """Any bounded quantity ('at least 85%', 'within 2 hours', 'no more than 500 requests per second'). A share ('80% of
+    shipments') qualifies another bound in the same sentence, so another bound is preferred to it."""
+    found = [m for m in BOUNDED.finditer(text) if not NOT_A_TARGET.search(text[:m.start("value")].rstrip(" " + m["op"]))]
+    if not found:
+        return None
+    plain = [m for m in found if not (unit_name(m["unit"]) == "%" and re.match(r"\s*of\b", text[m.end():]))]
+    match = (plain or found)[0]
+    before = re.sub(r"\b(?:must|shall|should|will|may|can|be|is|are|has to|needs? to)\b", " ", text[:match.start()])
+    words = re.findall(r"[A-Za-z][\w-]*", before)[-4:]
+    return ({"name": " ".join(words).lower() or "target", "operator": BOUND_OPS[match["op"].lower()],
+             "value": match["value"].replace(",", ""), "unit": unit_name(match["unit"])}, match.start(), match.end())
+
+
 def metric(text):
     """A measurable target stated in the text, e.g. p95 response time under 2 s. Returns (dict, start, end) or None."""
     reply = REPLY_WITHIN.search(text)
@@ -128,12 +167,15 @@ def metric(text):
         name = " ".join(capacity["name"].lower().split())
         return ({"name": name, "operator": ">=", "value": capacity["value"].replace(",", ""), "unit": name.split()[-1]},
                 capacity.start("value"), capacity.end())
+    recovery = RECOVERY.search(text)
+    if recovery:
+        label = recovery["name"].upper() if len(recovery["name"]) == 3 else recovery["name"].lower()
+        return ({"name": label, "operator": "<=", "value": recovery["value"], "unit": unit_name(recovery["unit"])},
+                recovery.start(), recovery.end())
     name = METRIC_NAME.search(text)
-    if not name:
-        return None
-    value = METRIC_VALUE.search(text, name.end())
+    value = METRIC_VALUE.search(text, name.end()) if name else None
     if value is None:
-        return None
+        return bounded(text)
     label = " ".join(name[0].lower().split())
     label = "availability" if label.startswith("availab") else label
     unit = "s" if value["unit"].lower().startswith("second") else value["unit"].lower()

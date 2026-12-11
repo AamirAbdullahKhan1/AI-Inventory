@@ -235,6 +235,8 @@ def add_requirement(doc, index, item, unit, kind):
     if cues.metric(text):
         label = "non_functional"
     by_id = roles.kind_from_id(authored, doc.ledger["artifact"].get("doc_type"))
+    if by_id and by_id[0] == "non_functional" and (cue and cue[0] != "non_functional" or label in ("security", "data", "compliance")):
+        by_id = None          # 'non-functional' is the family; a security, data or compliance topic names the kind within it
     if by_id:          # the ID scheme, then the document's type, decide before the sentence's topic
         ids.add_claim(entity, "kind", ids.claim(by_id[0], "inferred", evidence=[evidence], rule="requirement_id_scheme",
                                                 inferred_from=[evidence["unit_id"]], note=by_id[1]))

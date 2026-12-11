@@ -437,3 +437,24 @@ Case 2 sent 10 (2,346 / 555), and Case 5 sent 20 (40,423 / 6,856).
   future-ideas and out-of-scope sections are handled by section roles.
 - **Measured.** Cases 1, 2 and ParcelPoint are unchanged. On Case 5 (replay, old documents), the "superseded content
   listed, not merged" check goes from FAIL to ok.
+
+## Round 3: metrics in long NFR documents, continued tables, requirement kind
+
+- **Why metrics dropped.** On Case 5's recorded answers, 21 of 25 NFR requirements had no metric. Each was written in a
+  form the metric reader did not know. It knew availability, a few latency forms and "support N concurrent X", but not
+  "at least 85% of ...", "within 2 hours", "no more than 500 requests per second", or RPO/RTO. Document length was not the
+  cause.
+  - The reader now takes any bounded quantity: an operator word (at least, at most, within, up to, under, no more than ...),
+    a number, and a unit (time, %, per-second rates, or a counted noun).
+  - A share ("80% of trips") gives way to another bound in the same sentence.
+  - RPO/RTO and recovery objectives are ceilings.
+  - Numbers after version, section, step, tier and similar words are not targets.
+
+  Case 5 metrics: 4/14 to 10/14 (replay).
+- **Continued tables.** A PDF table continued on the next page used to have its first data row read as its header. Now a
+  table whose first cell is a requirement ID, with as many columns as the previous table, takes the previous table's header
+  and reads every row as data.
+- **Requirement kind correction.** An FR- prefix, or an FRD, decides "functional". An NFR- prefix or NFR document means only
+  "non-functional": a security, data or compliance topic (by rule, or the model's label) names the kind within it, as the
+  Case 1 key does. Requirement kinds are 7/7 on Cases 1 and 2. The data topic words now include deletion after a period,
+  storage in a region, and use for training.
