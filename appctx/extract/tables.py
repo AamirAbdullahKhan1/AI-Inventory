@@ -16,7 +16,7 @@ from pathlib import Path
 from ..core import ids
 from ..core.vocab import FIELDS
 from ..ledger.identifiers import PATTERN as ID_PATTERN
-from . import cues, verify
+from . import cues, roles, verify
 
 CONFIG = Path(__file__).resolve().parents[2] / "config" / "tables.json"
 
@@ -213,6 +213,12 @@ class Reader:
             else:
                 entity["claims"]["modality"] = [ids.claim(None, "missing", extractor="rule", rule="no_modal_cue",
                                                           note=f"no modal word (must, should, may) or priority found for {unit['id']}")]
+        if "kind" not in entity["claims"]:
+            by_id = roles.kind_from_id(entity.get("authored_id"), doc.ledger["artifact"].get("doc_type"))
+            if by_id:
+                ev_id = cell_evidence(index, grid.units(row, id_col))
+                entity["claims"]["kind"] = [ids.claim(by_id[0], "inferred", evidence=[ev_id], extractor="rule",
+                                                      rule="requirement_id_scheme", inferred_from=[ev_id["unit_id"]], note=by_id[1])]
         if "kind" not in entity["claims"]:
             cue = cues.requirement_kind(text)
             if cue:

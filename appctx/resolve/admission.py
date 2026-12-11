@@ -17,7 +17,7 @@ import re
 
 from ..core import ids
 from ..core.vocab import FIELDS
-from ..extract import cues, verify
+from ..extract import cues, roles, verify
 
 GOAL_HEADING = re.compile(r"\b(?:goals?|objectives?|success (?:measures?|criteria|metrics)|kpis?|background|vision|benefits?|"
                           r"problem statement|outcomes?|business case|aims?|why\b)", re.I)
@@ -141,6 +141,27 @@ class Context:
         winner["authored_id"] = winner.get("authored_id") or loser.get("authored_id")
         winner["merge"] = {"reason": reason, "matched_key": ids.normalise(loser["name"])}
         self.drop(loser, into=winner)
+
+
+def section_roles(ctx):
+    """An entity whose every passage lies in sections whose role does not admit its type (revision history, sign-off, RACI,
+    options considered, out of scope, cost, risk register, logical data model, sequence descriptions, user stories) is not
+    admitted. Diagram or picture evidence, or one passage elsewhere, keeps it."""
+    for entity in [e for e in ctx.entities.values() if e["type"] in NAMED_TYPES + ("requirement", "business_rule", "summary_fact")]:
+        points = [p for claims in entity["claims"].values() for c in claims for p in c["evidence"]]
+        if not points or any(p.get("type") != "document" for p in points):
+            continue
+        found = set()
+        for point in points:
+            unit = ctx.index.units.get(point.get("unit_id"))
+            block = ctx.index.blocks.get(unit["block_id"]) if unit else None
+            role = block["metadata"].get("role", "content") if block else "content"
+            if roles.admits(role, entity["type"]):
+                break
+            found.add((role, block["metadata"].get("role_reason", "")))
+        else:
+            role, reason = sorted(found)[0]
+            ctx.reject(entity, f"named only in {role.replace('_', ' ')} sections ({reason}), which do not admit a {entity['type']}")
 
 
 def new_entity(ctx, entity_type, name, source, text_claim, display=None):
@@ -468,6 +489,7 @@ def apply(application, entities, relationships, suggestions, index, ledgers, exc
     """Mutates entities, relationships and suggestions. Returns (rejected rows, notes, moved ids)."""
     ctx = Context(application, entities, relationships, suggestions, index)
     aliases(ctx, ledgers, glossary_lines)
+    section_roles(ctx)
     one_type(ctx)
     own_name(ctx)
     ai_named(ctx)

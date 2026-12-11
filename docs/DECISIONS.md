@@ -367,3 +367,39 @@ Case 2 sent 10 (2,346 / 555), and Case 5 sent 20 (40,423 / 6,856).
   cache key includes the deployment, so answers from the two deployments never mix. The reasoning-effort setting is never
   sent to the vision deployment (models without reasoning reject it) and is not part of its cache key. Picture answers do
   not overwrite the recorded main deployment (`cache/_deployment.txt`). Replays route picture requests the same way.
+
+## Round 3: section roles (the main precision fix)
+
+- `appctx/extract/roles.py` with `config/section_roles.json`: every block gets a role and a reason, by rules only.
+  - A section's role comes from the deepest heading in its path that names a role (numbering such as "4.2", "Appendix E:"
+    and "E1" is ignored).
+  - A table whose header row matches a role takes that role (a version, date and author table is document control; a
+    risk, likelihood and mitigation table is a risk register).
+  - Unmatched sections are `content`. No model call is made: the brief allowed a small call where rules can't decide, but
+    the rules cover the roles that matter, and the `content` default keeps the old behaviour.
+- Roles: document_control, contents, glossary, raci, stakeholders, risks, options (options considered, alternatives, market
+  comparison, future ideas, not approved, out of scope, previous approach), cost, decision_records, data_model, sequence,
+  user_stories, requirements, interface, architecture, content.
+- **Not sent:** document control, contents, glossary (read by rules for aliases) and RACI. The model never reads them, which
+  saves tokens and removes their names at the source.
+- **Admission:** each role lists the entity types that may rest only on its evidence. An entity whose every passage lies in
+  sections that don't admit its type is rejected, with the role and the reason. Diagram or picture evidence, or any one
+  passage elsewhere, keeps it. For example:
+  - no actor or component from a revision history, sign-off or RACI table;
+  - no requirement from a risk register;
+  - nothing but summary facts from options considered or out of scope;
+  - no data entity from a logical data model alone;
+  - no workflow from sequence descriptions or process flows;
+  - no requirement from user stories? No: the tuning keys (Cases 1, 2 and the ParcelPoint fixture) count user stories as
+    requirements, and excluding them cost recall there. So user stories admit requirements; epics admit features.
+- Coverage of every document lists its sections with heading, role, reason and unit count.
+- **Requirement kind:**
+  1. the ID prefix (config `id_kinds.prefixes`: FR- functional, NFR- non-functional, SEC- security, and so on);
+  2. then the document's type (FRD, NFR, security requirements, data policy);
+  3. only then the topic words in the sentence.
+
+  Kinds from 1 and 2 are inferred, with rule `requirement_id_scheme`.
+- **Measured.** Cases 1 and 2 and ParcelPoint are unchanged (0.979/0.825, 0.985/0.849, 1.0). On Case 5's recorded answers
+  (old 99-page documents), with every section still sent so the replay matches, admission alone moves precision from 0.683
+  to 0.749 with recall unchanged at 0.956. The not-sent sections change Case 5's prompts, so they are measured in the live
+  re-baseline.

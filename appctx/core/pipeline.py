@@ -105,6 +105,19 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     from ..extract import picture_reading
     log("stage: pictures")
     picture_coverage, diagram_labels, picture_notes = picture_reading.read(store, gateway, latest, ledgers, log)
+    from ..extract import roles
+    types = store.doc_types(app["id"])
+    section_roles = {}
+    for item, ledger in zip(latest, ledgers):           # by rules, before any model call: what each section is for
+        known = types.get(item["artifact_id"]) or {}
+        ledger["artifact"]["doc_type"] = ((known.get("chosen") or known.get("detected") or {}).get("doc_type"))
+        if ledger["artifact"].get("role") == "document" or any(u.get("origin") == "image_ocr" for u in ledger["units"]):
+            section_roles[item["artifact_id"]] = roles.classify(ledger)
+    counts = {}
+    for sections in section_roles.values():
+        for s in sections:
+            counts[s["role"]] = counts.get(s["role"], 0) + 1
+    log("section roles: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     index = verify.Index(ledgers)
     terms = glossary.build([l for l in ledgers if l["artifact"].get("role") == "document"], index)   # before extraction, by rules
     log(f"glossary: {len(terms)} line(s) from all documents")
@@ -118,8 +131,8 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
             file_status[item["artifact_id"]] = "parsed" if role != "image" or pictures_read else "not_parsed"
             continue
         doc = passes.Doc(app["name"], ledger)
-        mine = {u["id"] for u in ledger["units"]} & diagram_labels
-        doc.skip_inventory |= mine                          # labels of a vector-drawn diagram are not prose
+        mine = ({u["id"] for u in ledger["units"]} & diagram_labels) | roles.unsent(ledger)
+        doc.skip_inventory |= mine                          # diagram labels and non-system sections are not prose to read
         doc.skip_facts |= mine
         docs.append(doc)
         records, gone = analyse(index, ledger, as_of)
@@ -194,6 +207,7 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         mine = [f for f in failures if f["artifact_id"] == doc.aid]
         coverages.append(coverage_for(doc, doc.ledger, entities, unreviewed_by_doc.get(doc.aid, 0), mine,
                                       picture_coverage.get(doc.aid)))
+        coverages[-1]["sections"] = section_roles.get(doc.aid, [])
     covered = {c["artifact_id"] for c in coverages}
     for item, ledger in zip(latest, ledgers):              # picture uploads and diagram files with pictures
         if item["artifact_id"] in picture_coverage and item["artifact_id"] not in covered:

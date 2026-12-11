@@ -1,0 +1,282 @@
+{
+  "_about": "The role of every section and table, decided by rules: the deepest heading that matches a role, then a table's own header row, which wins for that table. 'send' says whether the model reads the section; 'admit' lists what may be admitted from evidence found only in sections of that role (an entity with evidence elsewhere is unaffected). Nothing here names a term from a test pack.",
+  "roles": {
+    "document_control": {
+      "headings": [
+        "revision history",
+        "version history",
+        "change history",
+        "change log",
+        "document control",
+        "document history",
+        "document information",
+        "approvals?",
+        "sign[- ]?offs?",
+        "distribution( list)?",
+        "reviewers?",
+        "amendment history"
+      ],
+      "table_headers": [
+        [
+          "version|revision|rev",
+          "date",
+          "author|change|changes|description|summary|by"
+        ],
+        [
+          "name",
+          "role|title",
+          "signature|signed|date|approved|decision"
+        ]
+      ],
+      "send": false,
+      "admit": []
+    },
+    "contents": {
+      "headings": [
+        "(table of )?contents"
+      ],
+      "send": false,
+      "admit": []
+    },
+    "glossary": {
+      "headings": [
+        "glossary",
+        "abbreviations",
+        "acronyms",
+        "definitions( and abbreviations)?",
+        "terms( and definitions)?"
+      ],
+      "send": false,
+      "admit": []
+    },
+    "raci": {
+      "headings": [
+        "raci",
+        "project roles",
+        "roles and responsibilities",
+        "responsibility matrix"
+      ],
+      "table_headers": [
+        [
+          "responsible|r",
+          "accountable|a",
+          "consulted|c"
+        ]
+      ],
+      "send": false,
+      "admit": []
+    },
+    "stakeholders": {
+      "headings": [
+        "stakeholders?( analysis| map| register)?",
+        "interview findings",
+        "change impact",
+        "training and communications?",
+        "organi[sz]ational readiness"
+      ],
+      "admit": [
+        "actor",
+        "requirement",
+        "business_rule",
+        "summary_fact",
+        "open_decision"
+      ]
+    },
+    "risks": {
+      "headings": [
+        "risks?( register| log| and issues| and mitigations?)?",
+        "threat scenarios?",
+        "issues? log",
+        "raid log"
+      ],
+      "table_headers": [
+        [
+          "risk|threat|id",
+          "likelihood|probability|impact|severity",
+          "mitigation|response|owner|treatment"
+        ]
+      ],
+      "admit": [
+        "component",
+        "ai_component",
+        "integration",
+        "data_store",
+        "api",
+        "data_entity",
+        "actor",
+        "summary_fact",
+        "open_decision"
+      ]
+    },
+    "options": {
+      "headings": [
+        "options considered",
+        "options analysis",
+        "alternatives( considered)?",
+        "market comparison",
+        "competitors?( analysis)?",
+        "competitive (landscape|analysis)",
+        "future ideas",
+        "ideas backlog",
+        "rejected options",
+        "not approved",
+        "discussed and not approved",
+        "out of scope",
+        "previous approach"
+      ],
+      "admit": [
+        "summary_fact",
+        "open_decision"
+      ]
+    },
+    "cost": {
+      "headings": [
+        "cost( estimate)?s?",
+        "financial( summary)?",
+        "budget",
+        "pricing",
+        "value of .+",
+        "return on investment",
+        "roi"
+      ],
+      "admit": [
+        "summary_fact"
+      ]
+    },
+    "decision_records": {
+      "headings": [
+        "decision (log|records?)",
+        "architecture decision( records?)?",
+        "adrs?"
+      ],
+      "admit": null
+    },
+    "data_model": {
+      "headings": [
+        "logical data models?",
+        "physical data models?",
+        "data dictionary",
+        "database schema",
+        "table definitions",
+        "entity relationship( model| diagram)?"
+      ],
+      "admit": [
+        "component",
+        "ai_component",
+        "integration",
+        "data_store",
+        "api",
+        "actor",
+        "requirement",
+        "business_rule",
+        "summary_fact",
+        "open_decision"
+      ]
+    },
+    "sequence": {
+      "headings": [
+        "sequence( descriptions?| diagrams?)?",
+        "\\w+ sequence",
+        "process flows?",
+        "key flows( by \\w+)?",
+        ".+ - main flow",
+        "main flow",
+        "detailed steps"
+      ],
+      "admit": [
+        "component",
+        "ai_component",
+        "integration",
+        "data_store",
+        "api",
+        "data_entity",
+        "actor",
+        "requirement",
+        "business_rule",
+        "summary_fact",
+        "open_decision"
+      ]
+    },
+    "user_stories": {
+      "headings": [
+        "user stories",
+        "epics?( detail)?",
+        "epic detail",
+        ".+ - detail"
+      ],
+      "admit": [
+        "requirement",
+        "feature",
+        "actor",
+        "component",
+        "ai_component",
+        "integration",
+        "data_store",
+        "api",
+        "data_entity",
+        "summary_fact",
+        "open_decision"
+      ],
+      "_note": "a user story is a requirement; an epic is a feature"
+    },
+    "requirements": {
+      "headings": [
+        "requirements?",
+        "functional requirements",
+        "non-functional requirements",
+        "acceptance criteria",
+        "business rules"
+      ],
+      "admit": null
+    },
+    "interface": {
+      "headings": [
+        "interfaces?",
+        "integrations?",
+        "external interfaces",
+        "interface (fields|specifications?)",
+        "apis?"
+      ],
+      "admit": null
+    },
+    "architecture": {
+      "headings": [
+        "architecture( overview)?",
+        "components",
+        "data stores",
+        "deployment",
+        "ai (architecture|register|inventory)",
+        "overview",
+        "systems"
+      ],
+      "admit": null
+    }
+  },
+  "id_kinds": {
+    "_about": "A requirement ID's prefix says its kind, before the document's type and before the sentence's topic.",
+    "prefixes": {
+      "FR": "functional",
+      "FREQ": "functional",
+      "F": "functional",
+      "NFR": "non_functional",
+      "NF": "non_functional",
+      "PERF": "non_functional",
+      "AVL": "non_functional",
+      "SEC": "security",
+      "SR": "security",
+      "SECR": "security",
+      "DR": "data",
+      "DATA": "data",
+      "DPR": "data",
+      "CR": "compliance",
+      "CMP": "compliance",
+      "COMP": "compliance"
+    },
+    "doc_types": {
+      "FRD": "functional",
+      "NFR": "non_functional",
+      "SECURITY_REQ": "security",
+      "DATA_POLICY": "data"
+    }
+  }
+}

@@ -5,7 +5,7 @@ from ..core import ids
 from ..core.vocab import AI_FIELDS, FIELDS
 from ..ledger.identifiers import PATTERN as ID_PATTERN
 from ..model import ModelMiss, Truncated
-from . import cues, verify
+from . import cues, roles, verify
 from .prompts import expand_facts, expand_inventory, facts_request, inventory_request
 from .sections import split
 
@@ -234,7 +234,11 @@ def add_requirement(doc, index, item, unit, kind):
     label = item.get("label") or "functional"
     if cues.metric(text):
         label = "non_functional"
-    if cue:
+    by_id = roles.kind_from_id(authored, doc.ledger["artifact"].get("doc_type"))
+    if by_id:          # the ID scheme, then the document's type, decide before the sentence's topic
+        ids.add_claim(entity, "kind", ids.claim(by_id[0], "inferred", evidence=[evidence], rule="requirement_id_scheme",
+                                                inferred_from=[evidence["unit_id"]], note=by_id[1]))
+    elif cue:
         ids.add_claim(entity, "kind", ids.stated(cue[0], verify.unit_evidence(index, unit, cue[1]), "rule",
                                                  basis={"cue": cue[1], "start": cue[2], "end": cue[3]}))
     else:
