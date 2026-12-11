@@ -3,6 +3,7 @@ import re
 
 from ..core import ids
 from ..diagrams.parse import parse, to_mermaid
+from ..extract import verify
 from ..extract.relations import LEXICON
 
 GRAPH_TYPES = ("component", "data_store", "integration", "ai_component", "actor", "api")
@@ -126,3 +127,66 @@ def merge_diagrams(application, ledgers, entities, relationships, names):
                             "artifact_id": aid, "text": text, "nodes": nodes, "edges": edges, "element_map": element_map,
                             "filters": sorted({n["type"] for n in nodes})})
     return records, conflicts
+
+
+LIMIT = re.compile(r"\b(?:only|solely|read[- ]only|never|not|no longer|cannot|can't|must not|shall not|does not|do not|is not "
+                   r"allowed to|has no (?:write|read) access)\b", re.I)
+NEGATIVE = re.compile(r"\b(?:never|not|no longer|cannot|can't|must not|shall not|does not|do not|is not allowed to|has no)\b", re.I)
+
+
+def text_limits(relationships, entities, index, records):
+    """A diagram connector that a document's text contradicts ('X never writes to Y') or limits ('X only reads from Y') is not
+    stated by the diagram: it becomes unverified and a doc_vs_diagram conflict asks which is right. Returns the conflicts."""
+    out = []
+    units = [u for u in index.units.values() if u.get("origin") in ("body", "table_cell", "text_box")]
+    for key, rel in relationships.items():
+        if rel.get("source") != "diagram" or rel["status"] != "stated":
+            continue
+        source, target = entities.get(rel["from"]), entities.get(rel["to"])
+        if source is None or target is None:
+            continue
+        for unit in units:
+            spans = []
+            for entity in (source, target):
+                found = [verify.locate_name(unit, n) for n in [entity["name"]] + list(entity.get("aliases") or [])]
+                found = [f for f in found if f]
+                spans.append(min(found) if found else None)
+            if None in spans:
+                continue
+            low, high = min(s[0] for s in spans) - unit["start"], max(s[1] for s in spans) - unit["start"]
+            window = unit["text"][max(0, low - 30):high + 30]
+            limit = LIMIT.search(window)
+            if not limit:
+                continue
+            verbs = [(name, m) for name, pattern in LEXICON.items() for m in [re.search(rf"\b(?:{pattern})\b", window, re.I)] if m]
+            if not verbs:
+                continue
+            said, verb = min(verbs, key=lambda v: v[1].start())
+            negative = bool(NEGATIVE.search(window[max(0, verb.start() - 25):verb.end()]))
+            if negative:
+                if rel["relation"] not in (said, "connects_to") and not (said == "calls" and rel["relation"] in ("sends_data_to", "invokes_tool")):
+                    continue          # the text denies a different relation than the one drawn
+                why = f"the text says {source['name']} does not {verb[0]} {target['name']}"
+            else:
+                if said == rel["relation"]:
+                    continue
+                why = f"the text limits it: '{' '.join(window.split())[:100]}'"
+            rel.update(status="unverified", check={"outcome": "unverified", "reasons": [
+                f"diagram connector contradicted or limited by the text ({why})"]})
+            evidence = verify.unit_evidence(index, unit)
+            diagram_point = next((p for p in rel["evidence"] if p.get("type") in ("diagram", "image")), rel["evidence"][0])
+            out.append({"id": ids.stable_id("c", key, unit["id"]), "kind": "doc_vs_diagram", "entity": source["id"],
+                        "entity_name": source["name"], "field": f"connection to {target['name']}", "owner": None,
+                        "review": ids.review(),
+                        "sides": [{"value": f"diagram: {source['name']} {rel['relation']} {target['name']}",
+                                   "artifact_id": diagram_point.get("artifact_id"), "file": None,
+                                   "unit_id": diagram_point.get("element_id") or diagram_point.get("element"),
+                                   "quote": diagram_point.get("label"), "evidence": [diagram_point]},
+                                  {"value": f"text: {' '.join(unit['text'].split())[:160]}", "artifact_id": evidence["artifact_id"],
+                                   "file": None, "unit_id": unit["id"], "quote": evidence["quote"], "evidence": [evidence]}]})
+            for record in records:
+                for edge in record["edges"]:
+                    if edge["relationship"] == key:
+                        edge.update(status="unverified", style="dashed")
+            break
+    return out

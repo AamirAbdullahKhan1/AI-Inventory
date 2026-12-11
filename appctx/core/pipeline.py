@@ -191,6 +191,8 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     admitted_out, admission_notes, moved, unattached = admission.apply(app["name"], entities, all_relationships, suggestions, index, ledgers, excluded, terms)
     for note in admission_notes:
         log(note)
+    from ..resolve.diagram_merge import text_limits
+    diagram_conflicts += text_limits(all_relationships, entities, index, diagram_records)
     diagram_conflicts = [dict(c, entity=moved.get(c["entity"], c["entity"])) for c in diagram_conflicts
                          if moved.get(c["entity"], c["entity"]) in entities]
     for note in taxonomy.apply(entities, all_relationships, index, excluded):        # categories and threat-model fields
@@ -208,13 +210,13 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         coverages.append(coverage_for(doc, doc.ledger, entities, unreviewed_by_doc.get(doc.aid, 0), mine,
                                       picture_coverage.get(doc.aid)))
         coverages[-1]["sections"] = section_roles.get(doc.aid, [])
+        file_status[doc.aid] = ("failed" if mine and len(mine) >= 1 and not doc.entities else
+                                "extracted" if any(doc.aid in e["sources"] for e in entities.values()) else
+                                "no_entities_extracted" if modeled else "parsed")
     covered = {c["artifact_id"] for c in coverages}
     for item, ledger in zip(latest, ledgers):              # picture uploads and diagram files with pictures
         if item["artifact_id"] in picture_coverage and item["artifact_id"] not in covered:
             coverages.append(picture_only_coverage(ledger, picture_coverage[item["artifact_id"]]))
-        file_status[doc.aid] = ("failed" if mine and len(mine) >= 1 and not doc.entities else
-                                "extracted" if any(doc.aid in e["sources"] for e in entities.values()) else
-                                "no_entities_extracted" if modeled else "parsed")
     for number, entity in enumerate(ordered):
         entity.pop("_name_unit", None)
     from ..resolve.checking import check_conflicts

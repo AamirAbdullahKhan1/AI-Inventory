@@ -231,6 +231,19 @@ def open_as(claims, placeholder):
     return "not_sure" if any(n.startswith(NOT_SURE) for n in notes) else "not_stated"
 
 
+SIGN_ON = re.compile(r"\b(?:single sign[- ]?on|sso|openid connect|oidc|saml|multi-factor|mfa|two-factor|sign[- ]?in|log[- ]?in)\b", re.I)
+IDP_WORDS = re.compile(r"\b(?:identity(?: provider| service| platform)?|idp|directory service|single sign[- ]?on|sso)\b|"
+                       r"\b(?:authenticat\w*|sign\w* in|log\w* in)\s+(?:with|through|via|using|against)\b", re.I)
+
+
+def identity_provider(entity):
+    """An integration users sign in through: its name or purpose says so, or its protocol is a sign-on protocol."""
+    values = [entity["name"]] + [str(c["value"]) for f in ("purpose", "description", "protocol", "kind", "category")
+                                 for c in entity["claims"].get(f, []) if c.get("value")]
+    protocols = [str(c["value"]) for c in entity["claims"].get("protocol", []) if c.get("value")]
+    return any(IDP_WORDS.search(v) for v in values) or any(SIGN_ON.search(p) for p in protocols)
+
+
 def gaps(entities, index, relationships=()):
     out = []
     relationships = list(relationships)
@@ -239,17 +252,24 @@ def gaps(entities, index, relationships=()):
         for field in required:
             claims = entity["claims"].get(field, [])
             real = [c for c in claims if c["status"] != "missing" and not cues.is_placeholder(c["value"])]
+            sign_on = None
+            if real and field == "authentication" and entity["type"] == "integration" and identity_provider(entity) and \
+                    all(SIGN_ON.search(str(c["value"])) for c in real):
+                # the sign-on it gives users is not how the system itself authenticates to it
+                sign_on, real = real, []
             if real:
                 continue
             placeholder = next((c for c in claims if c["status"] != "missing"), None)
             searched = next((c for c in reversed(claims) if c["status"] == "missing"), None)
             out.append({"id": ids.stable_id("g", entity["id"], field), "entity": entity["id"], "entity_name": entity["name"],
                         "entity_type": entity["type"], "field": field,
-                        "reason": "stated as undecided" if placeholder else "not stated in any document",
-                        "evidence": placeholder["evidence"] if placeholder else [],
-                        "note": (placeholder or searched or {}).get("note") if claims else None,
+                        "reason": ("states only the sign-on this identity provider gives users ("
+                                   + ", ".join(sorted({str(c["value"]) for c in sign_on})) + "), not how the system authenticates to it")
+                        if sign_on else "stated as undecided" if placeholder else "not stated in any document",
+                        "evidence": [p for c in sign_on for p in c["evidence"]][:3] if sign_on else placeholder["evidence"] if placeholder else [],
+                        "note": (placeholder or searched or {}).get("note") if claims and not sign_on else None,
                         "severity": severity(entity, field, entities, relationships),
-                        "open_as": open_as(claims, placeholder),
+                        "open_as": "not_stated" if sign_on else open_as(claims, placeholder),
                         "review": ids.review()})
     out.sort(key=lambda g: (SEVERITY_ORDER[g["severity"]], g["entity_name"].casefold(), g["field"]))
     return out

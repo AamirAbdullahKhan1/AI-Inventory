@@ -390,8 +390,8 @@ Case 2 sent 10 (2,346 / 555), and Case 5 sent 20 (40,423 / 6,856).
   - nothing but summary facts from options considered or out of scope;
   - no data entity from a logical data model alone;
   - no workflow from sequence descriptions or process flows;
-  - no requirement from user stories? No: the tuning keys (Cases 1, 2 and the ParcelPoint fixture) count user stories as
-    requirements, and excluding them cost recall there. So user stories admit requirements; epics admit features.
+  - user stories do admit requirements: the tuning keys (Cases 1, 2 and the ParcelPoint fixture) count them as
+    requirements, and excluding them cost recall there. Epics admit features.
 - Coverage of every document lists its sections with heading, role, reason and unit count.
 - **Requirement kind:**
   1. the ID prefix (config `id_kinds.prefixes`: FR- functional, NFR- non-functional, SEC- security, and so on);
@@ -403,3 +403,19 @@ Case 2 sent 10 (2,346 / 555), and Case 5 sent 20 (40,423 / 6,856).
   (old 99-page documents), with every section still sent so the replay matches, admission alone moves precision from 0.683
   to 0.749 with recall unchanged at 0.956. The not-sent sections change Case 5's prompts, so they are measured in the live
   re-baseline.
+
+## Round 3: identity providers, diagram arrows against text
+
+- **Identity providers.** An integration is an identity provider when its name or purpose says users authenticate or sign
+  in with or through it, or names an identity service, directory or single sign-on, or when its protocol is a sign-on
+  protocol (OIDC, SAML). Its authentication counts only when some value says how the system authenticates to it. Values
+  that only name the sign-on it gives users (single sign-on, OIDC, SAML, MFA) leave an authentication gap, with that reason
+  and those values as evidence. Case 2: gaps 23/24 to 24/24, recall 0.985 to 0.992.
+- **Diagram arrows against text.** After the diagrams are merged, every stated diagram connector is checked against each
+  passage that names both ends. It becomes unverified, and a `doc_vs_diagram` conflict with both sides is raised, when:
+  - the passage denies the drawn relation ("never writes to", "does not call"; a denied connects_to counts too);
+  - or it limits the connector with "only"/"read-only" to a different relation.
+
+  The diagram's edge is redrawn dashed. Cases 1 and 2 are unchanged. Case 5 replay: conflicts 2/5 to 3/5, with one extra.
+- Fix: the Part B pipeline edit had moved the per-file status line out of its loop, so only the last document got a status.
+
