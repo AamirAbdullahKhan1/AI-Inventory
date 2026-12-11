@@ -40,3 +40,17 @@ def test_identity_provider_needs_more_than_the_sign_on_it_gives_users():
     ids.add_claim(idp, "authentication", ids.claim("single sign-on", "inferred", rule="test", evidence=[], inferred_from=[]))
     found = [g for g in gaps({idp["id"]: idp}, index) if g["field"] == "authentication"]
     assert found and "identity provider" in found[0]["reason"]
+
+
+def test_only_with_the_same_family_of_relation_is_not_a_contradiction():
+    _, index, _ = doc_and_index("# Design\n\nThe Note Store must only be readable by the Summary Agent.\n")
+    agent, store = named("ai_component", "Summary Agent"), named("data_store", "Note Store")
+    rel = diagram_rel(agent, "retrieves_from", store)
+    assert text_limits({rel["id"]: rel}, {e["id"]: e for e in (agent, store)}, index, []) == []
+    assert rel["status"] == "stated"
+
+
+def test_an_added_factor_does_not_disagree_with_a_sign_on_mechanism():
+    from appctx.resolve.conflicts import disagree
+    assert not disagree(("set", frozenset({"OpenID Connect"})), ("set", frozenset({"multi-factor authentication"})))
+    assert disagree(("set", frozenset({"API key"})), ("set", frozenset({"SSH key", "multi-factor authentication"})))

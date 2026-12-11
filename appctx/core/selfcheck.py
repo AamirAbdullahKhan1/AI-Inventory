@@ -117,7 +117,8 @@ def warnings(doc):
 def check_report(doc, index, entity_ids, expect):
     """Every report sentence is templated over known facts: it has sources, and each source and reference exists."""
     by_type = {e["id"]: e["type"] for e in all_entities(doc)}
-    known = set(entity_ids) | {r["id"] for r in doc["relationships"]} | {r["id"] for r in doc["conflicts"]} |         {r["id"] for r in doc["gaps"]} | {r["id"] for r in doc["merge_suggestions"]} | set(index.units) |         {s["artifact_id"] for s in doc["sources"]} | {element for _, element in index.diagram_labels}
+    known = set(entity_ids) | {r["id"] for r in doc["relationships"]} | {r["id"] for r in doc["conflicts"]} |         {r["id"] for r in doc["gaps"]} | {r["id"] for r in doc["merge_suggestions"]} | set(index.units) |         {s["artifact_id"] for s in doc["sources"]} | {element for _, element in index.diagram_labels} | \
+        {u["id"] for u in doc.get("unattached_facts", [])}
     for rel in doc["relationships"]:
         for item in rel.get("data_carried", []):
             unit = index.units.get(item["unit_id"])

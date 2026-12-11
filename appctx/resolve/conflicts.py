@@ -120,6 +120,9 @@ def integration_groups(entity):
     return groups
 
 
+ADDITIVE = frozenset({"multi-factor authentication"})
+
+
 def disagree(a, b):
     """Two values of one attribute disagree unless one is a more specific form of the other ('OAuth 2.0' and
     'OAuth 2.0 client credentials')."""
@@ -127,6 +130,9 @@ def disagree(a, b):
     if kind_a != kind_b:
         return False          # a value outside the taxonomy ('single sign-on') cannot be shown to disagree with one inside it
     if kind_a == "set":
+        va, vb = va - ADDITIVE, vb - ADDITIVE      # an added factor (MFA) goes with any mechanism; it never disagrees
+        if not va or not vb:
+            return False
         return not (va <= vb or vb <= va)
     return va != vb
 

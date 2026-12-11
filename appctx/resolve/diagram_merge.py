@@ -131,6 +131,7 @@ def merge_diagrams(application, ledgers, entities, relationships, names):
 
 LIMIT = re.compile(r"\b(?:only|solely|read[- ]only|never|not|no longer|cannot|can't|must not|shall not|does not|do not|is not "
                    r"allowed to|has no (?:write|read) access)\b", re.I)
+READS, WRITES = {"reads_from", "retrieves_from"}, {"writes_to", "sends_data_to"}
 NEGATIVE = re.compile(r"\b(?:never|not|no longer|cannot|can't|must not|shall not|does not|do not|is not allowed to|has no)\b", re.I)
 
 
@@ -154,7 +155,10 @@ def text_limits(relationships, entities, index, records):
             if None in spans:
                 continue
             low, high = min(s[0] for s in spans) - unit["start"], max(s[1] for s in spans) - unit["start"]
-            window = unit["text"][max(0, low - 30):high + 30]
+            masked = list(unit["text"])
+            for start, end in spans:              # the names themselves are not verbs ('Store' in 'Note Store')
+                masked[start - unit["start"]:end - unit["start"]] = " " * (end - start)
+            window = "".join(masked)[max(0, low - 30):high + 30]
             limit = LIMIT.search(window)
             if not limit:
                 continue
@@ -168,8 +172,9 @@ def text_limits(relationships, entities, index, records):
                     continue          # the text denies a different relation than the one drawn
                 why = f"the text says {source['name']} does not {verb[0]} {target['name']}"
             else:
-                if said == rel["relation"]:
-                    continue
+                drawn = rel["relation"]
+                if not (drawn in WRITES and said in READS or drawn in READS and said in WRITES):
+                    continue          # 'only' with the same family of relation (or a plain connector) refines, not contradicts
                 why = f"the text limits it: '{' '.join(window.split())[:100]}'"
             rel.update(status="unverified", check={"outcome": "unverified", "reasons": [
                 f"diagram connector contradicted or limited by the text ({why})"]})

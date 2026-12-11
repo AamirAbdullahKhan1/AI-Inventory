@@ -458,3 +458,17 @@ Case 2 sent 10 (2,346 / 555), and Case 5 sent 20 (40,423 / 6,856).
   "non-functional": a security, data or compliance topic (by rule, or the model's label) names the kind within it, as the
   Case 1 key does. Requirement kinds are 7/7 on Cases 1 and 2. The data topic words now include deletion after a period,
   storage in a region, and use for training.
+
+## Round 3: fixes found while re-scoring Cases 3 and 4 offline
+
+Found on my own output for Case 3 (its conflict list, not its key). Each fix is general and shown on synthetic tests.
+- **Diagram against text.** The verb search matched words inside the entities' names ("Store" in a store's name read as
+  "stores"), so the names are now masked first. "Only" with a relation of the same family (read against retrieve) refines a
+  connector and does not contradict it. A limit contradicts only read against write.
+- **Additive factors.** Multi-factor authentication goes with any authentication mechanism, so it never disagrees with one.
+- **Report check.** A report sentence may cite an unattached fact (a conflict between rejected proposals' values). The
+  check now knows those ids. Case 4's replay had failed the self-check on this.
+- **Offline re-scores** (current code, recorded answers):
+  - Case 3: recall 0.953, precision 0.931, conflicts 2/2, superseded ok. The stored run was 0.953/0.942.
+  - Case 4: partial. 10 requests have no recorded answer because its sections and tables now read differently, so its
+    numbers are not comparable. Its stored run was 0.964/0.848.
