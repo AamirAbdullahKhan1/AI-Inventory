@@ -77,3 +77,13 @@ def test_a_listed_feature_stays_when_its_first_mention_is_a_module_heading():
     entities = {entity["id"]: entity}
     features(Context("Demo", entities, {}, [], index))
     assert entities
+
+
+def test_a_role_that_uses_or_maintains_something_is_an_actor():
+    _, index, (ledger,) = doc_and_index("# Product\n\nThe run board is used by dispatchers and Route Planners.\n\n"
+                                        "Fleet Auditors maintain the tariff list.\n")
+    planner = named(index, ledger, "actor", "Route Planner", "Route Planners")
+    auditor = named(index, ledger, "actor", "Fleet Auditor", "Fleet Auditors")
+    entities = {e["id"]: e for e in (planner, auditor)}
+    actors(Context("Demo", entities, {}, [], index))
+    assert len(entities) == 2

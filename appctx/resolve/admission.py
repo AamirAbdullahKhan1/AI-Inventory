@@ -419,10 +419,11 @@ def features(ctx):
             ctx.reject(entity, "feature is not named in a feature, epic or capability table, list or heading")
 
 
-GENERIC_ACTOR = {"user", "staff", "team", "people", "person", "member", "employee", "everyone", "anyone"}
+GENERIC_ACTOR = {"user", "staff", "team", "people", "person", "employee", "everyone", "anyone"}
 ACTS = re.compile(r"\b(?:uses?|reviews?|approves?|submits?|views?|creates?|enters?|uploads?|receives?|checks?|decides?|manages?|"
-                  r"searches|opens?|asks?|signs? in|logs? in|confirms?|edits?|books?|tracks?|reports?|monitors?|configures?)\b", re.I)
-USERS_HEADING = re.compile(r"\b(?:users?|personas?|actors?|who uses|user (?:groups|roles|types))\b", re.I)
+                  r"searches|opens?|asks?|signs? in|logs? in|confirms?|edits?|books?|tracks?|reports?|monitors?|configures?|"
+                  r"maintains?|updates?)\b", re.I)
+USERS_HEADING = re.compile(r"\b(?:users?|personas?|actors?|who uses|user (?:groups|roles|types)|people(?: involved)?|who is involved)\b", re.I)
 
 
 def interacts(ctx, entity):
@@ -433,7 +434,8 @@ def interacts(ctx, entity):
     subject = re.compile(r"(?:\bas an?\s+|\bthe\s+|^\W*|\ban?\s+|\beach\s+|\bevery\s+|\bonly\s+(?:the\s+|an?\s+)?)(?:" +
                          "|".join(re.escape(n) for n in names) + r")s?\b\s*(?:,\s*i\s+(?:want|need)|(?:can|may|must|shall|should|will|sees?|uses?|"
                          r"reviews?|approves?|submits?|views?|creates?|enters?|uploads?|receives?|checks?|decides?|manages?|"
-                         r"searches|opens?|asks?|signs? in|logs? in|confirms?|edits?|picks?|chooses?)\b)", re.I)
+                         r"searches|opens?|asks?|signs? in|logs? in|confirms?|edits?|picks?|chooses?|maintains?|updates?|monitors?)\b)", re.I)
+    used_by = re.compile(r"\b(?:used|accessed|operated) by\b[^.;]{0,80}?\b(?:" + "|".join(re.escape(n) for n in names) + r")s?\b", re.I)
     by = re.compile(r"\b(?:by|to|for)\s+(?:the\s+|an?\s+)?(?:" + "|".join(re.escape(n) for n in names) + r")s?\b", re.I)
     for claims in entity["claims"].values():
         for claim in claims:
@@ -450,7 +452,7 @@ def interacts(ctx, entity):
                         return True
     for unit in ctx.index.units.values():
         text = unit["text"]
-        if subject.search(text) or (by.search(text) and cues.modality(text)):
+        if subject.search(text) or used_by.search(text) or (by.search(text) and cues.modality(text)):
             return True
     return False
 
