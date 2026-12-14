@@ -145,7 +145,7 @@ function stepDocuments(body) {
   const status = el("p", { class: "muted", role: "status" });
   const zone = el("div", { class: "drop", tabindex: "0", role: "button", "aria-label": "Add documents: drop files here or press Enter to choose them" },
     el("strong", null, "Drop documents here"), el("span", null, "or"), el("span", { class: "button" }, "Choose files"),
-    el("span", { class: "muted" }, "Word, PDF, Markdown, text, Mermaid or draw.io. Images are kept but not read."));
+    el("span", { class: "muted" }, "Word, PDF, Markdown, text, Mermaid, draw.io, or an OpenAPI or AsyncAPI file (YAML or JSON). Images are kept but not read."));
   zone.addEventListener("click", () => input.click());
   zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
   zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("over"); });
