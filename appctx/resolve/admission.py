@@ -374,8 +374,17 @@ def data_entities(ctx):
 
 
 def features(ctx):
+    listed = [e for e in ctx.entities.values() if e["type"] == "feature" and re.fullmatch(r"(?:F|E|FEAT|EPIC)-?\d{1,3}", e.get("authored_id") or "", re.I)]
     for entity in [e for e in ctx.entities.values() if e["type"] == "feature"]:
         unit = ctx.unit_of(entity)
+        if listed and entity not in listed:
+            points = [ctx.index.units.get(p.get("unit_id")) for cs in entity["claims"].values() for c in cs for p in c["evidence"]]
+            if not any(u is not None and u.get("row") is not None for u in points):
+                ctx.reject(entity, "the documents list their features with IDs in a table; a heading or passing mention is not one")
+                continue
+        if unit is not None and unit.get("kind") == "heading" and not FEATURE_WORDS.search(unit["text"]):
+            ctx.reject(entity, "a heading on its own does not make a feature")
+            continue
         if unit is None:
             ctx.reject(entity, "feature is a grouping, not named in a feature, epic or capability list")
             continue
@@ -389,12 +398,52 @@ def features(ctx):
             ctx.reject(entity, "feature is not named in a feature, epic or capability table, list or heading")
 
 
+GENERIC_ACTOR = {"user", "staff", "team", "people", "person", "member", "employee", "everyone", "anyone"}
+ACTS = re.compile(r"\b(?:uses?|reviews?|approves?|submits?|views?|creates?|enters?|uploads?|receives?|checks?|decides?|manages?|"
+                  r"searches|opens?|asks?|signs? in|logs? in|confirms?|edits?|books?|tracks?|reports?|monitors?|configures?)\b", re.I)
+USERS_HEADING = re.compile(r"\b(?:users?|personas?|actors?|who uses|user (?:groups|roles|types))\b", re.I)
+
+
+def interacts(ctx, entity):
+    """It has a connector, is the subject of a requirement or user story, or is listed in a users or personas section or table."""
+    if any(entity["id"] in (r["from"], r["to"]) for r in ctx.relationships.values()):
+        return True
+    names = [n for n in [entity["name"]] + list(entity["aliases"]) if n]
+    subject = re.compile(r"(?:\bas an?\s+|\bthe\s+|^\W*|\ban?\s+|\beach\s+|\bevery\s+|\bonly\s+(?:the\s+|an?\s+)?)(?:" +
+                         "|".join(re.escape(n) for n in names) + r")s?\b\s*(?:,\s*i\s+(?:want|need)|(?:can|may|must|shall|should|will|sees?|uses?|"
+                         r"reviews?|approves?|submits?|views?|creates?|enters?|uploads?|receives?|checks?|decides?|manages?|"
+                         r"searches|opens?|asks?|signs? in|logs? in|confirms?|edits?|picks?|chooses?)\b)", re.I)
+    by = re.compile(r"\b(?:by|to|for)\s+(?:the\s+|an?\s+)?(?:" + "|".join(re.escape(n) for n in names) + r")s?\b", re.I)
+    for claims in entity["claims"].values():
+        for claim in claims:
+            for point in claim["evidence"]:
+                if point.get("type") != "document":
+                    return True              # drawn in a diagram
+                unit = ctx.index.units.get(point.get("unit_id"))
+                if unit and USERS_HEADING.search(" / ".join(ctx.headings(unit))):
+                    return True
+                if unit and unit.get("row") is not None:          # a table row that also says what they do with the system
+                    row = " ".join(u["text"] for u in ctx.index.units.values()
+                                   if u["block_id"] == unit["block_id"] and u.get("row") == unit["row"] and u["id"] != unit["id"])
+                    if ACTS.search(row) or re.search(r"\bstakeholders?\b", " / ".join(ctx.headings(unit)), re.I):
+                        return True
+    for unit in ctx.index.units.values():
+        text = unit["text"]
+        if subject.search(text) or (by.search(text) and cues.modality(text)):
+            return True
+    return False
+
+
 def actors(ctx):
     owners = {ids.normalise(c["value"]) for e in ctx.entities.values() for c in e["claims"].get("owner", [])
               if c["status"] == "stated" and isinstance(c["value"], str)}
     for entity in [e for e in ctx.entities.values() if e["type"] == "actor"]:
         if ids.normalise(entity["name"]) in owners and TEAM_WORDS.search(entity["name"]):
             ctx.reject(entity, "a team named as an owner is an owner, not an actor")
+        elif ids.normalise(entity["name"]).rstrip("s") in GENERIC_ACTOR:
+            ctx.reject(entity, "a generic word for people, not a role that uses the system")
+        elif not interacts(ctx, entity):
+            ctx.reject(entity, "named, but not shown using the system (no connector, requirement, user story or users list)")
 
 
 def connects_to(ctx):

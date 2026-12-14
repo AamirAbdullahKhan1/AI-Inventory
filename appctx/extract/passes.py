@@ -101,6 +101,7 @@ def inventory(gateway, doc, index, sections):
                 found["sources"] = [doc.aid]
                 ids.add_claim(found, "name", ids.stated(found["name"], evidence, "model", subject_link="model"))
                 found["_name_unit"] = unit["id"]
+            found.setdefault("_name_unit", unit["id"])       # also for an entity a table already created (a feature row)
             if acronym and acronym not in found["aliases"]:
                 found["aliases"] = sorted(set(found["aliases"]) | {acronym})
             if item.get("authored_id"):

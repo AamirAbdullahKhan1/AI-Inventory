@@ -49,6 +49,10 @@ def not_stated(text):
             or bool(NOT_YET.match(value)))
 
 
+FEATURE_ID = re.compile(r"(?:F|E|FEAT|EPIC)-?\d{1,3}", re.I)
+FEATURE_NAME_HEADERS = {"feature", "feature name", "epic", "epic name", "name", "title", "capability"}
+
+
 class Grid:
     """A table block as rows of cells; a cell is the list of its units (usually one)."""
     def __init__(self, ledger, block):
@@ -244,6 +248,29 @@ class Reader:
         return (value, "priority_column", None) if value else (None, None, None)
 
     # -- inventory tables ---------------------------------------------------------------------------------------------------
+    def feature_table(self, grid, headers):
+        """A table of features or epics with their IDs (F1, E2): each row is a feature."""
+        doc, index = self.doc, self.index
+        id_col = next((k for k in grid.columns if sum(1 for r in grid.rows if r != grid.header
+                       and FEATURE_ID.fullmatch(grid.text(r, k).strip())) >= 2), None)
+        if id_col is None:
+            return False
+        name_col = next((k for k, h in headers.items() if k != id_col and norm(h) in FEATURE_NAME_HEADERS), None)
+        if name_col is None:
+            return False
+        for row in grid.rows:
+            authored, units = grid.text(row, id_col).strip(), grid.units(row, name_col)
+            if row == grid.header or not FEATURE_ID.fullmatch(authored) or not units:
+                continue
+            name = " ".join(grid.text(row, name_col).split())
+            entity = ids.new_entity(doc.application, "feature", name, authored_id=authored)
+            entity = doc.entities.setdefault(entity["id"], entity)
+            if doc.aid not in entity["sources"]:
+                entity["sources"].append(doc.aid)
+            ids.add_claim(entity, "name", ids.stated(name, cell_evidence(index, units), "rule"))
+            ids.add_claim(entity, "authored_id", ids.stated(authored, cell_evidence(index, grid.units(row, id_col)), "rule"))
+        return True
+
     def inventory_table(self, grid, headers, heading):
         c = config()
         names = c["name_headers"]
@@ -472,7 +499,8 @@ def read(doc, index):
         else:
             headers = {column: grid.text(grid.header, column) for column in grid.columns}
         previous = headers
-        if reader.requirement_table(grid, headers) or reader.inventory_table(grid, headers, heading) or reader.transposed_table(grid, heading):
+        if reader.requirement_table(grid, headers) or reader.feature_table(grid, headers) or reader.inventory_table(grid, headers, heading) \
+                or reader.transposed_table(grid, heading):
             done += 1
             doc.rule_tables.add(block["id"])
     return done

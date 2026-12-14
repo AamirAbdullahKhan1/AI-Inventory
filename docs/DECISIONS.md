@@ -527,3 +527,18 @@ Found on my own output for Case 3 (its conflict list, not its key). Each fix is 
 9. **Model names** are compared: identifiers with their size or variant ("-mini" is another model); only a version or date
    suffix is the same model. Naming one of the other side's models is not a disagreement.
 10. **OIDC and SAML** are sign-on protocols, not credentials: they never disagree with one.
+
+## Round 4, fixes 11-12: features and actors
+
+- **Features.** A table with feature or epic IDs (F1, E2 ...) is read by rules. When the documents have one, a heading or a
+  passing mention is not a feature. A heading alone makes a feature only if it says feature, epic or capability ("Feature:
+  Payments"). Features created by the table reader still get an entity reference, so later requests are unchanged.
+- **Actors** are admitted only when they interact with the system:
+  - they have a connector or are drawn in a diagram;
+  - they are the subject of a requirement or user story, or "by/for X" appears in a sentence with a modal word;
+  - they are listed in a users, personas or stakeholders section or table.
+
+  Generic words (user, staff, team, people, member ...) are never actors. Stakeholder-table rows count: the Case 2 key
+  expects a role whose row only states its interest.
+- **Measured.** Case 1 0.979/0.830 (was 0.825), Case 2 0.992/0.855, ParcelPoint 1.0. On Case 5 (recorded answers): features
+  2/9 to 6/9, actor precision 0.39 to 0.47 (all 7 found), overall precision 0.804 (was 0.781).
