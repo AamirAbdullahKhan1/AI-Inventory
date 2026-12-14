@@ -1,0 +1,507 @@
+{
+ "date": "2026-12-14",
+ "approved": "live round: Cases 9, 10 and 6; about 70 calls, 87,000 input, 25,000 output tokens",
+ "spent": {
+  "calls": 62,
+  "input_tokens": 83650,
+  "output_tokens": 21738
+ },
+ "as_of": "2026-12-10",
+ "cases_9_and_10": "first run unseen; miss lists, answer guides and keys not read",
+ "runs": [
+  {
+   "case": 9,
+   "status": "needs_review",
+   "live_calls": 31,
+   "input": 43853,
+   "output": 12535,
+   "selfcheck_failures": 0,
+   "totals": {
+    "expected": 229,
+    "found": 243,
+    "correct": 217,
+    "recall": 0.948,
+    "precision": 0.893,
+    "lenient_precision": 0.919
+   },
+   "sections": {
+    "component": {
+     "expected": 9,
+     "found": 10,
+     "correct": 9,
+     "precision": 0.9,
+     "recall": 1.0
+    },
+    "data_store": {
+     "expected": 4,
+     "found": 4,
+     "correct": 4,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "integration": {
+     "expected": 7,
+     "found": 7,
+     "correct": 7,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "ai_component": {
+     "expected": 10,
+     "found": 11,
+     "correct": 10,
+     "precision": 0.91,
+     "recall": 1.0
+    },
+    "actor": {
+     "expected": 6,
+     "found": 6,
+     "correct": 6,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "data_entity": {
+     "expected": 7,
+     "found": 7,
+     "correct": 7,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "feature": {
+     "expected": 7,
+     "found": 7,
+     "correct": 7,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "workflow": {
+     "expected": 0,
+     "found": 6,
+     "correct": 0,
+     "precision": 0.0,
+     "recall": 1.0
+    },
+    "requirements": {
+     "expected": 58,
+     "found": 59,
+     "correct": 58,
+     "precision": 0.98,
+     "recall": 1.0
+    },
+    "acceptance_criteria": {
+     "expected": 7,
+     "found": 2,
+     "correct": 2,
+     "precision": 1.0,
+     "recall": 0.29
+    },
+    "business_rules": {
+     "expected": 4,
+     "found": 7,
+     "correct": 4,
+     "precision": 0.57,
+     "recall": 1.0
+    },
+    "relationships": {
+     "expected": 33,
+     "found": 32,
+     "correct": 28,
+     "precision": 0.88,
+     "recall": 0.85
+    },
+    "conflicts": {
+     "expected": 9,
+     "found": 9,
+     "correct": 8,
+     "precision": 0.89,
+     "recall": 0.89
+    },
+    "gaps": {
+     "expected": 10,
+     "found": 11,
+     "correct": 9,
+     "precision": 0.82,
+     "recall": 0.9
+    },
+    "ai_fields_stated": {
+     "expected": 58,
+     "found": 65,
+     "correct": 58,
+     "precision": 0.89,
+     "recall": 1.0
+    },
+    "not_entities": {
+     "expected": 0,
+     "found": 0,
+     "correct": 0,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "not_open_decisions": {
+     "expected": 0,
+     "found": 0,
+     "correct": 0,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "totals": {
+     "expected": 229,
+     "found": 243,
+     "correct": 217,
+     "precision": 0.893,
+     "recall": 0.948
+    }
+   },
+   "requirement_fields": {
+    "modality": "58/58",
+    "polarity": "58/58",
+    "kind": "56/58",
+    "metric": "7/7"
+   },
+   "picture_only": "10/10",
+   "efficiency": {
+    "calls": 31,
+    "input_tokens": 43853,
+    "output_tokens": 12535,
+    "cached_input_tokens": 0,
+    "reasoning_tokens": 983,
+    "output_to_input": 0.286,
+    "tokens_per_1k_chars": 2007.8,
+    "characters": 28085,
+    "seconds": 195.2
+   },
+   "checks_passed": "11/11"
+  },
+  {
+   "case": 10,
+   "status": "needs_review",
+   "live_calls": 27,
+   "input": 37292,
+   "output": 8661,
+   "selfcheck_failures": 0,
+   "totals": {
+    "expected": 144,
+    "found": 230,
+    "correct": 103,
+    "recall": 0.715,
+    "precision": 0.448,
+    "lenient_precision": 0.45
+   },
+   "sections": {
+    "component": {
+     "expected": 10,
+     "found": 22,
+     "correct": 10,
+     "precision": 0.45,
+     "recall": 1.0
+    },
+    "data_store": {
+     "expected": 7,
+     "found": 14,
+     "correct": 7,
+     "precision": 0.5,
+     "recall": 1.0
+    },
+    "integration": {
+     "expected": 8,
+     "found": 11,
+     "correct": 8,
+     "precision": 0.73,
+     "recall": 1.0
+    },
+    "ai_component": {
+     "expected": 12,
+     "found": 17,
+     "correct": 12,
+     "precision": 0.71,
+     "recall": 1.0
+    },
+    "actor": {
+     "expected": 5,
+     "found": 8,
+     "correct": 5,
+     "precision": 0.62,
+     "recall": 1.0
+    },
+    "data_entity": {
+     "expected": 3,
+     "found": 5,
+     "correct": 3,
+     "precision": 0.6,
+     "recall": 1.0
+    },
+    "feature": {
+     "expected": 0,
+     "found": 7,
+     "correct": 0,
+     "precision": 0.0,
+     "recall": 1.0
+    },
+    "workflow": {
+     "expected": 0,
+     "found": 2,
+     "correct": 0,
+     "precision": 0.0,
+     "recall": 1.0
+    },
+    "requirements": {
+     "expected": 0,
+     "found": 28,
+     "correct": 0,
+     "precision": 0.0,
+     "recall": 1.0
+    },
+    "acceptance_criteria": {
+     "expected": 0,
+     "found": 2,
+     "correct": 0,
+     "precision": 0.0,
+     "recall": 1.0
+    },
+    "business_rules": {
+     "expected": 0,
+     "found": 4,
+     "correct": 0,
+     "precision": 0.0,
+     "recall": 1.0
+    },
+    "relationships": {
+     "expected": 45,
+     "found": 16,
+     "correct": 7,
+     "precision": 0.44,
+     "recall": 0.16
+    },
+    "conflicts": {
+     "expected": 2,
+     "found": 2,
+     "correct": 1,
+     "precision": 0.5,
+     "recall": 0.5
+    },
+    "gaps": {
+     "expected": 3,
+     "found": 35,
+     "correct": 3,
+     "precision": 0.09,
+     "recall": 1.0
+    },
+    "ai_fields_stated": {
+     "expected": 49,
+     "found": 57,
+     "correct": 47,
+     "precision": 0.82,
+     "recall": 0.96
+    },
+    "not_entities": {
+     "expected": 0,
+     "found": 0,
+     "correct": 0,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "totals": {
+     "expected": 144,
+     "found": 230,
+     "correct": 103,
+     "precision": 0.448,
+     "recall": 0.715
+    }
+   },
+   "requirement_fields": {},
+   "picture_only": null,
+   "efficiency": {
+    "calls": 35,
+    "input_tokens": 49884,
+    "output_tokens": 12927,
+    "cached_input_tokens": 0,
+    "reasoning_tokens": 1458,
+    "output_to_input": 0.259,
+    "tokens_per_1k_chars": 1234.7,
+    "characters": 50873,
+    "seconds": 167.8
+   },
+   "checks_passed": "7/7",
+   "dfd": {
+    "element_recall": 1.0,
+    "element_precision": 0.46,
+    "flow_recall": 0.25,
+    "flow_precision": 0.46,
+    "attribute_accuracy": 0.15,
+    "boundary_accuracy": 0.0,
+    "crossing_recall": 0.0,
+    "inferred_precision": null,
+    "gap_recall": 1.0,
+    "drift_recall": 0.8,
+    "below_pass_mark": [
+     "attribute_accuracy",
+     "boundary_accuracy",
+     "flow_recall"
+    ]
+   }
+  },
+  {
+   "case": 6,
+   "status": "needs_review",
+   "live_calls": 4,
+   "input": 2505,
+   "output": 542,
+   "selfcheck_failures": 0,
+   "totals": {
+    "expected": 108,
+    "found": 115,
+    "correct": 103,
+    "recall": 0.954,
+    "precision": 0.896,
+    "lenient_precision": 0.896
+   },
+   "sections": {
+    "component": {
+     "expected": 7,
+     "found": 8,
+     "correct": 7,
+     "precision": 0.88,
+     "recall": 1.0
+    },
+    "data_store": {
+     "expected": 3,
+     "found": 3,
+     "correct": 3,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "integration": {
+     "expected": 5,
+     "found": 5,
+     "correct": 5,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "ai_component": {
+     "expected": 4,
+     "found": 4,
+     "correct": 4,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "actor": {
+     "expected": 4,
+     "found": 7,
+     "correct": 4,
+     "precision": 0.57,
+     "recall": 1.0
+    },
+    "data_entity": {
+     "expected": 2,
+     "found": 2,
+     "correct": 2,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "feature": {
+     "expected": 4,
+     "found": 6,
+     "correct": 4,
+     "precision": 0.67,
+     "recall": 1.0
+    },
+    "workflow": {
+     "expected": 0,
+     "found": 0,
+     "correct": 0,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "requirements": {
+     "expected": 26,
+     "found": 26,
+     "correct": 26,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "acceptance_criteria": {
+     "expected": 0,
+     "found": 0,
+     "correct": 0,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "business_rules": {
+     "expected": 2,
+     "found": 2,
+     "correct": 2,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "relationships": {
+     "expected": 20,
+     "found": 17,
+     "correct": 16,
+     "precision": 0.94,
+     "recall": 0.8
+    },
+    "conflicts": {
+     "expected": 3,
+     "found": 3,
+     "correct": 3,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "gaps": {
+     "expected": 7,
+     "found": 8,
+     "correct": 7,
+     "precision": 0.88,
+     "recall": 1.0
+    },
+    "ai_fields_stated": {
+     "expected": 17,
+     "found": 16,
+     "correct": 16,
+     "precision": 1.0,
+     "recall": 0.94
+    },
+    "integration_fields_stated": {
+     "expected": 4,
+     "found": 8,
+     "correct": 4,
+     "precision": 0.5,
+     "recall": 1.0
+    },
+    "not_entities": {
+     "expected": 0,
+     "found": 0,
+     "correct": 0,
+     "precision": 1.0,
+     "recall": 1.0
+    },
+    "totals": {
+     "expected": 108,
+     "found": 115,
+     "correct": 103,
+     "precision": 0.896,
+     "recall": 0.954
+    }
+   },
+   "requirement_fields": {
+    "modality": "26/26",
+    "polarity": "26/26",
+    "kind": "26/26",
+    "metric": "2/3"
+   },
+   "picture_only": "29/31",
+   "efficiency": {
+    "calls": 25,
+    "input_tokens": 27559,
+    "output_tokens": 6547,
+    "cached_input_tokens": 0,
+    "reasoning_tokens": 678,
+    "output_to_input": 0.238,
+    "tokens_per_1k_chars": 4768.1,
+    "characters": 7153,
+    "seconds": 14.0
+   },
+   "checks_passed": "6/6"
+  }
+ ]
+}

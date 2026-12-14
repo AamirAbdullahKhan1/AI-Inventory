@@ -733,3 +733,10 @@ AI fields are at or near full recall. Requirements (recall 0.55) and acceptance 
   describe the architecture. Requirement and policy documents still count. Without this the design was merged into what
   was built, so nothing could show as removed or changed. This departs from the concept's "design documents rank
   lowest": they are compared, not merged.
+
+## Round 7: first unseen runs of Cases 9 and 10 (receipt: docs/receipts/round7-live.json)
+
+- Case 9, pre-development: recall 0.948, precision 0.893, conflicts 8/9, gaps 9/10.
+- Case 10, post-development: the data flow diagram is **not yet usable** for threat modelling: flow recall 0.25,
+  attribute accuracy 0.15, boundary accuracy 0.0, element precision 0.46. Element recall 1.0, drift recall 0.8.
+- The miss lists and keys were not read. Case 6 was re-recorded and is back to 3/3 conflicts.
