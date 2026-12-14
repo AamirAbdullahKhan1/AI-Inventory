@@ -112,7 +112,15 @@ def merge_diagrams(application, ledgers, entities, relationships, names):
                 relation = connector_relation(edge, source, target)
                 evidence = point(aid, edge["id"], edge["label"] or UNLABELLED, picture)
                 key = ids.stable_id("r", source["id"], relation, target["id"])
-                existing = relationships.get(key)
+                existing, folded = relationships.get(key), False
+                if existing is None and relation in ("connects_to", "calls"):
+                    # the text already relates this pair: a vaguer arrow is more evidence for that, not a second relation
+                    stated = [r for r in relationships.values() if r.get("source") != "diagram" and r["status"] == "stated"
+                              and (r["from"], r["to"]) == (source["id"], target["id"])]
+                    stated = stated or ([r for r in relationships.values() if r.get("source") != "diagram" and r["status"] == "stated"
+                                         and (r["to"], r["from"]) == (source["id"], target["id"])] if relation == "connects_to" else [])
+                    if stated:
+                        existing, key, relation, folded = stated[0], stated[0]["id"], stated[0]["relation"], True
                 for field, value in label_attributes(edge["label"]).items():
                     end = target if target["type"] == "integration" else source if source["type"] == "integration" else None
                     if end is not None:
@@ -135,7 +143,7 @@ def merge_diagrams(application, ledgers, entities, relationships, names):
                 existing["evidence"].append(evidence)
                 if aid not in existing["sources"]:
                     existing["sources"].append(aid)
-                if relation != "connects_to":
+                if relation != "connects_to" and not folded:       # a plain arrow says nothing about direction of the verb
                     for other in list(relationships.values()):
                         if other["id"] == key or other["status"] != "stated" or other.get("source") == "diagram":
                             continue
@@ -169,6 +177,10 @@ def merge_diagrams(application, ledgers, entities, relationships, names):
     return records, conflicts
 
 
+# Said of the direct connection itself, whatever verb the arrow is drawn with.
+DIRECT = re.compile(r"\b(?:never|does not|do not|must not|cannot|can't|shall not|may not)\b[^.;]{0,60}?\bdirectly\b|"
+                    r"\bno direct (?:access|connection|link)\b|\b(?:does not|do not|never|must not|cannot) access(?:es)?\b", re.I)
+ONLY_VIA = re.compile(r"\bonly (?:through|via|by way of)\b", re.I)
 LIMIT = re.compile(r"\b(?:only|solely|read[- ]only|never|not|no longer|cannot|can't|must not|shall not|may not|does not|do not|is not "
                    r"allowed to|has no (?:direct )?(?:write|read)?\s*access|without (?:write|direct) access|no direct)\b", re.I)
 READS, WRITES = {"reads_from", "retrieves_from"}, {"writes_to", "sends_data_to"}
@@ -200,6 +212,15 @@ def text_limits(relationships, entities, index, records):
             for start, end in spans:              # the names themselves are not verbs ('Store' in 'Note Store')
                 masked[start - unit["start"]:end - unit["start"]] = " " * (end - start)
             window = "".join(masked)[max(0, low - 30):high + 30]
+            text_of_unit = "".join(masked)
+            direct = next((m for m in DIRECT.finditer(text_of_unit) if low - 10 <= m.end() and m.start() <= high + 10), None)
+            through = ONLY_VIA.search(text_of_unit)
+            if through and not direct and spans[0][0] < spans[1][0] and spans[1][1] - unit["start"] <= through.start():
+                direct = through          # "A reaches B only through C": not the arrow straight from A to B
+            if direct and spans[0][0] <= spans[1][0]:
+                _deny(out, records, key, rel, source, target, unit, index,
+                      f"the text says {source['name']} has no direct connection to {target['name']}")
+                break
             limit = LIMIT.search(window)
             if not limit:
                 continue
@@ -227,22 +248,27 @@ def text_limits(relationships, entities, index, records):
                 if not (drawn in WRITES and said in READS or drawn in READS and said in WRITES):
                     continue          # 'only' with the same family of relation (or a plain connector) refines, not contradicts
                 why = f"the text limits it: '{' '.join(window.split())[:100]}'"
-            rel.update(status="unverified", check={"outcome": "unverified", "reasons": [
-                f"diagram connector contradicted or limited by the text ({why})"]})
-            evidence = verify.unit_evidence(index, unit)
-            diagram_point = next((p for p in rel["evidence"] if p.get("type") in ("diagram", "image")), rel["evidence"][0])
-            out.append({"id": ids.stable_id("c", key, unit["id"]), "kind": "doc_vs_diagram", "entity": source["id"],
-                        "entity_name": source["name"], "field": f"connection to {target['name']}", "owner": None,
-                        "review": ids.review(),
-                        "sides": [{"value": f"diagram: {source['name']} {rel['relation']} {target['name']}",
-                                   "artifact_id": diagram_point.get("artifact_id"), "file": None,
-                                   "unit_id": diagram_point.get("element_id") or diagram_point.get("element"),
-                                   "quote": diagram_point.get("label"), "evidence": [diagram_point]},
-                                  {"value": f"text: {' '.join(unit['text'].split())[:160]}", "artifact_id": evidence["artifact_id"],
-                                   "file": None, "unit_id": unit["id"], "quote": evidence["quote"], "evidence": [evidence]}]})
-            for record in records:
-                for edge in record["edges"]:
-                    if edge["relationship"] == key:
-                        edge.update(status="unverified", style="dashed")
+            _deny(out, records, key, rel, source, target, unit, index, why)
             break
     return out
+
+
+def _deny(out, records, key, rel, source, target, unit, index, why):
+    """The connector becomes unverified and the disagreement is raised."""
+    rel.update(status="unverified", check={"outcome": "unverified", "reasons": [
+        f"diagram connector contradicted or limited by the text ({why})"]})
+    evidence = verify.unit_evidence(index, unit)
+    diagram_point = next((p for p in rel["evidence"] if p.get("type") in ("diagram", "image")), rel["evidence"][0])
+    out.append({"id": ids.stable_id("c", key, unit["id"]), "kind": "doc_vs_diagram", "entity": source["id"],
+                "entity_name": source["name"], "field": f"connection to {target['name']}", "owner": None,
+                "review": ids.review(),
+                "sides": [{"value": f"diagram: {source['name']} {rel['relation']} {target['name']}",
+                           "artifact_id": diagram_point.get("artifact_id"), "file": None,
+                           "unit_id": diagram_point.get("element_id") or diagram_point.get("element"),
+                           "quote": diagram_point.get("label"), "evidence": [diagram_point]},
+                          {"value": f"text: {' '.join(unit['text'].split())[:160]}", "artifact_id": evidence["artifact_id"],
+                           "file": None, "unit_id": unit["id"], "quote": evidence["quote"], "evidence": [evidence]}]})
+    for record in records:
+        for edge in record["edges"]:
+            if edge["relationship"] == key:
+                edge.update(status="unverified", style="dashed")

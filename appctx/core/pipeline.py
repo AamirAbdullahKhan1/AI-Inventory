@@ -220,8 +220,10 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     for number, entity in enumerate(ordered):
         entity.pop("_name_unit", None)
     from ..resolve.checking import check_conflicts
+    from ..resolve.conflicts import target_conflicts
     loose = {u["id"]: dict(u, aliases=[], review=ids.review()) for u in unattached}       # compared, never shown as entities
-    conflict_rows, unconfirmed = check_conflicts(gateway, find_conflicts({**entities, **loose}, index), log)
+    conflict_rows, unconfirmed = check_conflicts(gateway, find_conflicts({**entities, **loose}, index)
+                                                + target_conflicts(app["name"], entities, index), log)
     conflict_rows += [dict(c, verification=None) for c in diagram_conflicts]
     rejected += [{"artifact_id": c["sides"][0]["artifact_id"], "proposal": {"conflict": c["entity_name"], "field": c["field"],
                   "values": [s["value"] for s in c["sides"]]}, "reason": "conflict check: " + c["verification"]["reason"],

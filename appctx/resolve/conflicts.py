@@ -211,6 +211,72 @@ def conflicts(entities, index):
     return out
 
 
+DESIGN_DOCS = {"HLD", "LLD", "ADR", "DEPLOYMENT", "API_SPEC", "AGENT_SPEC", "MODEL_CARD", "DATA_MODEL"}
+_TIME = r"(?P<v>\d+(?:\.\d+)?)\s*(?P<u>ms|milliseconds?|seconds?|s|minutes?|hours?|days?)\b"
+MEASURES = {      # measure -> (patterns in a design statement, True when a higher figure is better)
+    "availability": ((r"(?P<v>\d{2,3}(?:\.\d+)?)\s*%\s*(?:\w+\s+){0,2}?(?:availability|uptime|available)",
+                      r"(?:availability|uptime)\b[^.\d]{0,40}?(?P<v>\d{2,3}(?:\.\d+)?)\s*%"), True),
+    "rpo": ((r"(?:\bRPO\b|recovery point)[^.\d]{0,40}?" + _TIME, _TIME + r"\s+(?:\bRPO\b|recovery point)"), False),
+    "rto": ((r"(?:\bRTO\b|recovery time)[^.\d]{0,40}?" + _TIME, _TIME + r"\s+(?:\bRTO\b|recovery time)"), False),
+    "response time": ((r"(?:response|reply) time\b[^.\d]{0,40}?" + _TIME,), False),
+}
+SECONDS = {"ms": 0.001, "millisecond": 0.001, "milliseconds": 0.001, "s": 1, "second": 1, "seconds": 1, "minute": 60, "minutes": 60,
+           "hour": 3600, "hours": 3600, "day": 86400, "days": 86400}
+
+
+def measure_of(name):
+    name = str(name).casefold()
+    for measure, words in (("availability", ("availab", "uptime")), ("rpo", ("rpo", "recovery point")), ("rto", ("rto", "recovery time")),
+                           ("response time", ("response time", "reply time"))):
+        if any(w in name for w in words):
+            return measure
+    return None
+
+
+def target_conflicts(application, entities, index):
+    """A requirement's target against what a design document says the system is built to do, for the same measure and the
+    same named thing (or the application)."""
+    out = []
+    things = [e for e in entities.values() if e["type"] in ("component", "ai_component", "data_store", "integration", "api")]
+
+    def named(text):
+        low = " " + " ".join(text.casefold().split()) + " "
+        return {e["id"] for e in things for n in [e["name"]] + list(e.get("aliases") or []) if re.search(rf"(?<!\w){re.escape(n.casefold())}(?!\w)", low)}
+
+    design = [u for u in index.units.values() if index.artifacts.get(index.artifact_of(u["id"]), {}).get("doc_type") in DESIGN_DOCS]
+    app = application.casefold()
+    for requirement in [e for e in entities.values() if e["type"] == "requirement"]:
+        for claim in requirement["claims"].get("metric", [])[:1]:
+            value = claim.get("value")
+            text = next((c["value"] for c in requirement["claims"].get("text", [])), "")
+            measure = measure_of(value.get("name", "") + " " + text) if isinstance(value, dict) else None
+            if measure is None or not claim["evidence"]:
+                continue
+            patterns, higher = MEASURES[measure]
+            try:
+                wanted = float(value["value"]) * (1 if higher else SECONDS[value["unit"]])
+            except (KeyError, ValueError):
+                continue
+            mine = named(text)
+            for unit in design:
+                found = next((m for p in patterns for m in [re.search(p, unit["text"], re.I)] if m), None)
+                if not found:
+                    continue
+                theirs = named(unit["text"])
+                if mine and not (mine & theirs) or not mine and (theirs or app not in unit["text"].casefold()):
+                    continue
+                stated = float(found["v"]) * (1 if higher else SECONDS[found["u"].lower()])
+                if not (stated < wanted if higher else stated > wanted):
+                    continue
+                subject = entities[sorted(mine & theirs)[0]] if mine else requirement
+                point = verify.unit_evidence(index, unit)
+                other = ids.stated(found[0], point, "rule")
+                out.append(dict(row(subject, measure, claim, other, index), _by_rule=True,
+                                entity_name=subject["name"] if mine else application))
+                break
+    return out
+
+
 def row(entity, field, first, second, index):
     return {"id": ids.stable_id("c", entity["id"], field), "kind": "doc_vs_doc", "entity": entity["id"],
             "entity_name": entity["name"], "field": field, "sides": [side(first, index), side(second, index)],

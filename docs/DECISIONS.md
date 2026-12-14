@@ -619,3 +619,14 @@ requests have no recorded answer and the offline score is partial (recall 0.945)
 - **N2.** A category word alone ("Data stores", "AI components") is a group label, never an entity. Not applied to actors.
 - **N3.** A component named only by headings is dropped when the documents have a component inventory or architecture. A
   "component" with a feature's name that only requirement documents mention is that feature's module.
+
+## Round 5, R1-R6: relationships and conflicts
+
+- **R1.** A plain or "calls" arrow between a pair the text already relates is added as evidence to that relation.
+- **R2.** "X signs users in with Y" makes X authenticate with Y; an actor-level copy of that relation is dropped.
+- **R3.** "Never connects ... directly", "does not access", "no direct access" and "only through Z" make a drawn arrow
+  unverified and raise a conflict, whatever verb the arrow has.
+- **R4.** A requirement's availability, RPO, RTO or response-time target is compared with design documents' statements
+  about the same named thing (or the application). Retention stays with the existing data rules.
+- **R5.** A table of parts and where they run gives hosting for each AI component named in a row.
+- **R6.** An authentication cell saying "to be confirmed" is not answered by a sign-on protocol's name.

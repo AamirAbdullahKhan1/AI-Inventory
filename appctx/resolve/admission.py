@@ -503,6 +503,85 @@ def closed_issues(ctx):
             ctx.reject(entity, "the documents mark this issue as decided or closed")
 
 
+SIGNS_IN = re.compile(r"\b(?:signs?\s+(?:its\s+|the\s+)?(?:users?|staff|customers?|members?|people)\s+in\s+(?:with|through|using|via)|"
+                      r"authenticates?\s+(?:its\s+|the\s+)?(?:users?|staff|customers?|members?)\s+(?:with|through|using|via|against)|"
+                      r"signs?\s+in\s+(?:through|with|using|via))\b", re.I)
+
+
+def sign_ins(ctx, excluded=frozenset()):
+    """"X signs users in with IdP" is X authenticating with it, not the person who uses X."""
+    def first(unit, types, after=None):
+        found = []
+        for e in ctx.entities.values():
+            if e["type"] not in types:
+                continue
+            for name in [e["name"]] + list(e.get("aliases") or []):
+                span = verify.locate_name(unit, name)
+                if span and (after is None or span[0] >= after):
+                    found.append((span[0], e))
+        return min(found, key=lambda f: f[0])[1] if found else None
+    for unit in list(ctx.index.units.values()):
+        if unit["id"] in excluded or unit.get("row") is not None:
+            continue
+        match = SIGNS_IN.search(unit["text"])
+        if not match:
+            continue
+        source, target = first(unit, ("component",)), first(unit, ("integration",), unit["start"] + match.end())
+        if source is None or target is None:
+            continue
+        span = verify.locate_name(unit, source["name"])
+        if span and span[0] > unit["start"] + match.start():
+            continue
+        for key, rel in list(ctx.relationships.items()):
+            actor = ctx.entities.get(rel["from"])
+            if rel["to"] == target["id"] and rel["relation"] == "authenticates_with" and actor and actor["type"] == "actor":
+                del ctx.relationships[key]
+        key = ids.stable_id("r", source["id"], "authenticates_with", target["id"])
+        if key not in ctx.relationships:
+            ctx.relationships[key] = {
+                "id": key, "from": source["id"], "to": target["id"], "relation": "authenticates_with", "status": "stated",
+                "modality": "stated", "evidence": [verify.unit_evidence(ctx.index, unit)], "extractor": "rule",
+                "rule": "sign_in_sentence", "check": {"outcome": "pass", "reasons": ["the sentence says who signs users in"]},
+                "review": ids.review(), "sources": [ctx.index.artifact_of(unit["id"])]}
+
+
+HOSTING_HEADERS = ("region", "runs on", "hosted in", "hosted on", "hosting", "deployed to", "location")
+PART_HEADERS = ("part", "component", "components", "system", "service", "services", "element", "name", "what")
+
+
+def deployment_tables(ctx, excluded=frozenset()):
+    """A table of parts and where they run states the hosting of every AI component named in a row ('A, B')."""
+    rows = {}
+    for unit in ctx.index.units.values():
+        if unit.get("row") is not None and unit.get("header") and unit["id"] not in excluded:
+            rows.setdefault((unit["block_id"], unit["row"]), []).append(unit)
+    for cells in rows.values():
+        heads = {" ".join(u["header"].split()).strip(" .:").casefold(): u for u in cells}
+        where = next((heads[h] for h in HOSTING_HEADERS if h in heads), None)
+        part = next((heads[h] for h in PART_HEADERS if h in heads), None)
+        if where is None or part is None or where is part or cues.is_placeholder(where["text"]):
+            continue
+        for entity in ctx.entities.values():
+            if entity["type"] != "ai_component" or not any(verify.locate_name(part, n) for n in [entity["name"]] + list(entity.get("aliases") or [])):
+                continue
+            value = " ".join(where["text"].split())
+            if not any(c["status"] == "stated" and c["value"] == value for c in entity["claims"].get("hosting_or_region", [])):
+                entity["claims"].setdefault("hosting_or_region", [])
+                entity["claims"]["hosting_or_region"] = [c for c in entity["claims"]["hosting_or_region"] if c["status"] != "missing"]
+                ids.add_claim(entity, "hosting_or_region", ids.stated(value, verify.unit_evidence(ctx.index, where), "rule",
+                                                                      note="from the deployment table"))
+
+
+def undecided_authentication(ctx):
+    """A table that says the authentication is still to be confirmed is not answered by the name of a sign-on protocol."""
+    for entity in [e for e in ctx.entities.values() if e["type"] == "integration"]:
+        claims = entity["claims"].get("authentication", [])
+        undecided = [c for c in claims if c["status"] == "missing" and any(p.get("unit_id") in ctx.index.units and
+                     ctx.index.units[p["unit_id"]].get("row") is not None for p in c["evidence"])]
+        if undecided and all(c["status"] == "missing" or str(c["value"]).casefold() in ("openid connect", "oidc", "saml") for c in claims):
+            entity["claims"]["authentication"] = undecided
+
+
 def features(ctx):
     listed = [e for e in ctx.entities.values() if e["type"] == "feature" and re.fullmatch(r"(?:F|E|FEAT|EPIC)-?\d{1,3}", e.get("authored_id") or "", re.I)]
     for entity in [e for e in ctx.entities.values() if e["type"] == "feature"]:
@@ -755,6 +834,9 @@ def apply(application, entities, relationships, suggestions, index, ledgers, exc
     module_headings(ctx)
     feature_modules(ctx)
     actors(ctx)
+    sign_ins(ctx, excluded)
+    deployment_tables(ctx, excluded)
+    undecided_authentication(ctx)
     connects_to(ctx)
     relation_meaning(ctx)
     retention_sentences(ctx, excluded)
