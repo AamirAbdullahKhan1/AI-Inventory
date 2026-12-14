@@ -630,3 +630,15 @@ requests have no recorded answer and the offline score is partial (recall 0.945)
   about the same named thing (or the application). Retention stays with the existing data rules.
 - **R5.** A table of parts and where they run gives hosting for each AI component named in a row.
 - **R6.** An authentication cell saying "to be confirmed" is not answered by a sign-on protocol's name.
+
+## Round 5, input tokens
+
+- **Compact requests are a switch** (`APPCTX_COMPACT=1`), off by default: changing what is sent invalidates recorded
+  answers, so recall with it can only be measured live. It leaves out requirement statements the rules read on their own,
+  document-control tables, and entities the text does not name.
+- **Measured offline (estimates, text requests):** 9 to 12% fewer input tokens. Case 7 919 -> 815 per 1,000
+  characters, Case 5 1,032 -> 911. The small packs stay at 1,300 to 1,900, because the fixed instructions of their many
+  calls alone are 500 to 1,000.
+- **Not built:** packing small documents into one call, and merging the inventory and facts calls. Both change prompts and
+  evidence handling and need live runs to judge. Prompt caching will not apply while the stable prefix is under 1,024
+  tokens.

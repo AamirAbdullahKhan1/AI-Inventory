@@ -1,4 +1,7 @@
 """Prompts and strict JSON schemas. Stable instructions and the schema come first; the document comes last."""
+import os
+import re
+
 from ..core.vocab import AI_FIELDS, ENTITY_TYPES, FIELDS, ITEM_KINDS, MODALITIES, POLARITIES, REQUIREMENT_KINDS, RELATIONS
 from ..model.providers import Request
 
@@ -110,27 +113,57 @@ def entity_table(entities):
                      (f" | aliases: {', '.join(e['aliases'])}" if e.get("aliases") else "") for ref, e in entities)
 
 
+def compacting():
+    """APPCTX_COMPACT=1 sends less: settled units and entities the text does not name are left out."""
+    return os.environ.get("APPCTX_COMPACT") == "1"
+
+
+def named_in(entity, text):
+    low = text.casefold()
+    return any(n and n.casefold() in low for n in [entity["name"]] + list(entity.get("aliases") or []))
+
+
+def without(section, keep):
+    """The section's text with the settled units left out, except those `keep` still needs. Unit numbers do not change."""
+    drop = {ref for ref, unit in section.unit_map.items() if unit["id"] in section.settled and not keep(unit["text"])}
+    return "\n".join(line for line in section.text.split("\n")
+                     if not ((m := re.match(r"\[(u\d+)\] ", line)) and m[1] in drop))
+
+
+MID_NAME = re.compile(r"(?<=[a-z,] )[A-Z][\w-]*[a-z]")          # a capitalised word inside the sentence: it may name something new
+
+
+def choose(full, short):
+    """(the text to send, the size of the compact one)"""
+    return (short if compacting() else full), len(short)
+
+
 def inventory_request(section):
-    user = document_block(section.title, section.text)
+    user, size = choose(document_block(section.title, section.text),
+                        document_block(section.title, without(section, lambda text: bool(MID_NAME.search(text)))))
     return Request("inventory", section.artifact_id, section.index, INVENTORY_SYSTEM, user, INVENTORY_SCHEMA, "inventory",
-                   {"units": {n: u["text"] for n, u in section.unit_map.items()}})
+                   {"units": {n: u["text"] for n, u in section.unit_map.items()}, "compact_chars": size})
 
 
 def facts_request(section, entities):
-    user = "Known entities in this document:\n" + entity_table(entities) + "\n\n" + document_block(section.title, section.text)
+    kept = without(section, lambda text: any(named_in(e, text) for _, e in entities))
+    short = [(ref, e) for ref, e in entities if named_in(e, kept)]
+    user, size = choose("Known entities in this document:\n" + entity_table(entities) + "\n\n" + document_block(section.title, section.text),
+                        "Known entities in this document:\n" + entity_table(short) + "\n\n" + document_block(section.title, kept))
     return Request("fields", section.artifact_id, section.index, FACTS_SYSTEM, user, FACTS_SCHEMA, "facts",
                    {"units": {n: u["text"] for n, u in section.unit_map.items()},
-                    "entities": {ref: f"{e['type']}:{e['name']}" for ref, e in entities}})
+                    "entities": {ref: f"{e['type']}:{e['name']}" for ref, e in entities}, "compact_chars": size})
 
 
 def relationships_request(artifact_id, index, title, entities, candidates):
     """candidates: [(ref 'uN', unit)] where the unit mentions two or more known entities."""
     lines = "\n".join(f"[{ref}] {' '.join(unit['text'].split())}" for ref, unit in candidates)
-    user = ("Known entities (whole application):\n" + entity_table(entities) + "\n\n" +
-            document_block(title, lines))
+    short = [(ref, e) for ref, e in entities if named_in(e, lines)]
+    user, size = choose("Known entities (whole application):\n" + entity_table(entities) + "\n\n" + document_block(title, lines),
+                        "Known entities (whole application):\n" + entity_table(short) + "\n\n" + document_block(title, lines))
     return Request("relationships", artifact_id, index, RELATIONS_SYSTEM, user, RELATIONSHIPS_SCHEMA, "relationships",
                    {"units": {ref: unit["text"] for ref, unit in candidates},
-                    "entities": {ref: f"{e['type']}:{e['name']}" for ref, e in entities}})
+                    "entities": {ref: f"{e['type']}:{e['name']}" for ref, e in entities}, "compact_chars": size})
 
 
 def grouping_request(requirements):

@@ -1,5 +1,8 @@
 """Split a document into sections of about 6,000 input tokens, at unit boundaries only."""
 from dataclasses import dataclass, field
+import re
+
+from . import cues
 
 TOKEN_BUDGET = 6000
 CHARS_PER_TOKEN = 4
@@ -16,6 +19,7 @@ class Section:
     units: list = field(default_factory=list)
     text: str = ""
     unit_map: dict = field(default_factory=dict)     # "u1" -> unit
+    settled: set = field(default_factory=set)        # unit ids the rules read on their own (compact requests leave them out)
 
     def resolve(self, ref):
         """The unit a model reply cites. Tolerates 'u3', 'U3', '[u3]', '3' and surrounding punctuation; nothing else."""
@@ -58,6 +62,19 @@ def label_of(unit):
     return ""
 
 
+REQUIREMENT_TYPES = {"BRD", "PRD", "FRD", "NFR", "SECURITY_REQ", "DATA_POLICY"}
+STATEMENT_ID = re.compile(r"^\W*[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d{1,5}\b")
+
+
+def settled(artifact, blocks, unit):
+    """True when the rules read this unit completely: a requirement under its own ID in a requirements document, or a row of a
+    document-control table. A compact request leaves these out."""
+    if blocks[unit["block_id"]]["metadata"].get("role") == "meta_table":
+        return True
+    return (artifact.get("doc_type") in REQUIREMENT_TYPES and unit.get("row") is None
+            and bool(STATEMENT_ID.match(unit["text"])) and bool(cues.modality(unit["text"])))
+
+
 def build_sections(ledger, budget_tokens=TOKEN_BUDGET, skip=frozenset()):
     """Sections carry the document title and heading path as context. A unit is never split."""
     artifact = ledger["artifact"]
@@ -70,7 +87,9 @@ def build_sections(ledger, budget_tokens=TOKEN_BUDGET, skip=frozenset()):
     def close():
         nonlocal entries, size, last_path
         if entries:
-            sections.append(Section(len(sections), artifact["artifact_id"], title, entries).render())
+            section = Section(len(sections), artifact["artifact_id"], title, entries).render()
+            section.settled = {e[0]["id"] for e in entries if settled(artifact, blocks, e[0])}
+            sections.append(section)
         entries, size, last_path = [], 0, None
 
     for unit in ledger["units"]:
