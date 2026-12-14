@@ -3,6 +3,7 @@ import re
 
 from ..core import ids
 from ..core.vocab import AI_FIELDS, FIELDS
+from ..ledger import identifiers
 from ..ledger.identifiers import PATTERN as ID_PATTERN
 from ..model import ModelMiss, Truncated
 from . import cues, roles, verify
@@ -201,13 +202,34 @@ def row_id(index, unit):
     return None
 
 
+def statement(index, unit):
+    """(the statement without list marker or ID tag, the ID written after it or None)"""
+    tag = identifiers.trailing(index.units, unit)
+    text = tag[2] if tag else unit["text"].strip()
+    return re.sub(r"^\s*[-*+•]\s+", "", text), tag[0] if tag else None
+
+
+def row_priority(index, unit):
+    """The priority cell of the row a table statement sits in: (modality, the cell) or None."""
+    if unit.get("row") is None:
+        return None
+    from .tables import config, norm, priority_of
+    headers = config()["requirement_field_headers"]["modality"]
+    for other in row_units(index, unit):
+        if norm(other.get("header") or "") in headers:
+            value = priority_of(other["text"])
+            if value:
+                return value, other
+    return None
+
+
 def add_requirement(doc, index, item, unit, kind):
     evidence = verify.unit_evidence(index, unit)
-    text = unit["text"].strip()
+    text, tagged = statement(index, unit)
     if item["quote"].strip() and verify.locate(unit, item["quote"]) is None:
         doc.reject(item, "quote does not appear in the cited unit", unit)
         return None
-    authored = lead_id(unit) or row_id(index, unit)
+    authored = lead_id(unit) or tagged or row_id(index, unit)
     name = authored or " ".join(text.split())
     entity = ids.new_entity(doc.application, "requirement", name, authored_id=authored,
                             display_name=None if authored else (name[:60] + ("..." if len(name) > 60 else "")))
@@ -226,10 +248,21 @@ def add_requirement(doc, index, item, unit, kind):
         found = verify.unit_evidence(index, unit, label[0])
         ids.add_claim(entity, "modality", ids.stated(priority, found, "rule", basis={"cue": label[0], "start": 0, "end": len(label[0])},
                                                      note="from the priority label in front of the statement"))
+    column = row_priority(index, unit)
+    if column and (authored or re.match(r"as an? ", text, re.I)) and not priority and not cues.modality(text, defined := cues.conventions(u["text"] for u in doc.ledger["units"])):
+        priority = column[0]              # a user story has no modal word: its row's priority says how strong it is
+        ids.add_claim(entity, "modality", ids.stated(priority, verify.unit_evidence(index, column[1]), "rule",
+                                                     basis={"cue": column[1]["text"].strip(), "start": 0, "end": len(column[1]["text"].strip())},
+                                                     note="from the priority column of the row"))
+    defined = cues.conventions(u["text"] for u in doc.ledger["units"])
     for field, fn, model_value in (("modality", cues.modality, item.get("modality")),
                                    ("polarity", cues.polarity, item.get("polarity"))):
-        cue = fn(text)
+        cue = fn(text, defined)
         if field == "modality" and priority:
+            continue
+        if field == "polarity" and not cue and column:
+            ids.add_claim(entity, field, ids.claim("affirmative", "inferred", evidence=[evidence], rule="prioritised_and_not_negated",
+                                                   inferred_from=[evidence["unit_id"]]))
             continue
         if cue:
             ids.add_claim(entity, field, ids.stated(cue[0], verify.unit_evidence(index, unit, cue[1]), "rule",

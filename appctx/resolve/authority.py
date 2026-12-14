@@ -62,6 +62,8 @@ def front_matter(block, ledger):
 
 
 WONT = re.compile(r"^\W*(?:(?:won'?t|will not|wont)(?:\s+have)?\b|out of scope\b|not in (?:this )?(?:release|scope)\b|deferred\b|de-?scoped\b)", re.I)
+LATER = re.compile(r"\b(?:not in (?:this|the current) release|future (?:idea|release|phase|consideration)|later (?:release|phase)|"
+                   r"next release)\b|^\W*(?:future|later)\W*$", re.I)
 STATUS_HEADER = re.compile(r"^(?:(?:document|doc|requirement|req\.?|item|row)\s+)?status$", re.I)
 PRIORITY_HEADER = re.compile(r"^(?:moscow(?:\s+priority)?|priority(?:\s*\(moscow\))?)$", re.I)
 
@@ -108,7 +110,7 @@ def analyse(index, ledger, as_of):
             value = " ".join(cell["text"].split())
             if not value or LIST_OF_VALUES.search(value):
                 continue
-            effect = "excluded" if (kind == "priority" and WONT.match(value)) else effect_of(value) if kind == "status" else None
+            effect = "excluded" if (kind == "priority" and (WONT.match(value) or LATER.search(value))) else effect_of(value) if kind == "status" else None
             if effect != "excluded":
                 continue
             records.append({"artifact_id": aid, "filename": artifact["filename"], "scope": "row", "section": None,
@@ -123,6 +125,12 @@ def analyse(index, ledger, as_of):
             records.append({"artifact_id": aid, "filename": artifact["filename"], "scope": "statement", "section": None,
                             "status": "template guidance", "effect": "excluded", "evidence": verify.unit_evidence(index, unit)})
             excluded.update(u["id"] for u in units if u["block_id"] == unit["block_id"])
+            continue
+        tag = identifiers.trailing(index.units, unit) if unit.get("row") is None and unit["id"] in index.units else None
+        if tag and tag[1]:          # "... statement. Withdrawn. [XX-01]"
+            records.append({"artifact_id": aid, "filename": artifact["filename"], "scope": "statement", "section": None,
+                            "status": tag[1].lower(), "effect": "excluded", "evidence": verify.unit_evidence(index, unit)})
+            excluded.update(tag[3])
             continue
         label = cues.inline_label(text) if unit.get("row") is None and unit["kind"] != "heading" else None
         if label and cues.not_in_force(label[0]):

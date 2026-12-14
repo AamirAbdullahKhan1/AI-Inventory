@@ -191,6 +191,12 @@ def identified_statement(ctx, ledger, unit):
         return None
     text = unit["text"].strip()
     authored = passes.lead_id(unit)
+    body, tagged = passes.statement(ctx.index, unit)
+    if tagged and (ledger["artifact"].get("doc_type") in REQUIREMENT_TYPES or
+                   any(re.search(r"requirement", h, re.I) for h in ctx.headings(unit))):
+        role = ctx.index.blocks[unit["block_id"]]["metadata"].get("role", "content")
+        defined = cues.conventions(u["text"] for u in ledger["units"])
+        return body if cues.modality(body, defined) and roles.admits(role, "requirement") and len(body) >= 12 else None
     if not authored or RULE_LABEL.match(re.sub(r"^\W+", "", text)):
         return None
     if not roles.admits(ctx.index.blocks[unit["block_id"]]["metadata"].get("role", "content"), "requirement"):
@@ -223,10 +229,14 @@ def labelled_requirements(ctx, ledgers, excluded=frozenset()):
             for rule in [e for e in ctx.entities.values() if e["type"] == "business_rule"
                          and any(body[-60:] in str(c["value"]) for c in e["claims"].get("text", []))]:
                 ctx.drop(rule)          # proposed as a rule: it is the requirement
-            if unit["text"].strip() not in have:
+            if passes.statement(ctx.index, unit)[0] not in have:
                 passes.add_requirement(doc, ctx.index, {"quote": "", "label": None}, unit, "requirement")
         for entity_id, entity in doc.entities.items():
             ctx.entities.setdefault(entity_id, entity)
+
+
+QUOTED = re.compile(r"^\W*(?:[\"“]|you\s)", re.I)          # "You may ..." is addressed to a model
+PURPOSE = re.compile(r"\bso that\b", re.I)
 
 
 def requirements(ctx):
@@ -239,6 +249,13 @@ def requirements(ctx):
         headings = " / ".join(ctx.headings(unit))
         if RECORDED_DECISION.search(text) or DECIDED.search(" ".join(text.split())):
             ctx.reject(entity, "a decision that was taken or a closed issue, not a requirement")
+            continue
+        if not entity.get("authored_id") and QUOTED.match(unit["text"]):
+            ctx.reject(entity, "words quoted from a prompt are content, not a requirement")
+            continue
+        if cues.conventions([text]) or (not entity.get("authored_id") and not USER_STORY.match(text)
+                                        and not cues.modality(PURPOSE.split(text)[0]) and cues.modality(text)):
+            ctx.reject(entity, "a fact or a definition of words, not a requirement")
             continue
         label = rule_label(text)
         authored = entity.get("authored_id") or ""
@@ -479,6 +496,10 @@ def data_entities(ctx):
     for entity in [e for e in ctx.entities.values() if e["type"] == "data_entity"]:
         words = ids.normalise(entity["name"]).split()
         if not words or words[-1] in GENERIC_HEAD or (len(words) == 1 and words[0] in GENERIC_HEAD):
+            named = ctx.unit_of(entity)
+            if len(words) > 1 and words[0] not in GENERIC_HEAD and named is not None and named.get("row") is not None \
+                    and " ".join((named.get("header") or "").split()).casefold() in ("data", "data type", "data category", "record type"):
+                continue
             ctx.reject(entity, "data entity has a generic name")
         elif not any(c["status"] in ("stated", "inferred") for f in DATA_PROPERTIES for c in entity["claims"].get(f, [])):
             ctx.reject(entity, "data entity has no stated property (fields, classification, retention or store)")
@@ -647,6 +668,27 @@ def interacts(ctx, entity):
     return False
 
 
+ROLE_HEADERS = {"user", "users", "actor", "actors", "role", "roles", "persona", "personas", "who"}
+
+
+def group_only(ctx, entity):
+    """'Store staff': a qualified generic group that no users list, diagram or interaction sentence introduces."""
+    words = ids.normalise(entity["name"]).split()
+    if len(words) < 2 or words[-1].rstrip("s") not in GENERIC_ACTOR:
+        return False
+    for claims in entity["claims"].values():
+        for claim in claims:
+            for point in claim["evidence"]:
+                unit = ctx.index.units.get(point.get("unit_id"))
+                if point.get("type") != "document" or unit is None:
+                    return False
+                if " ".join((unit.get("header") or "").split()).casefold() in ROLE_HEADERS:
+                    return False
+                if not re.search(r"\b(?:must|shall|should)\b|sign-?in", unit["text"], re.I):
+                    return False
+    return True
+
+
 def actors(ctx):
     owners = {ids.normalise(c["value"]) for e in ctx.entities.values() for c in e["claims"].get("owner", [])
               if c["status"] == "stated" and isinstance(c["value"], str)}
@@ -655,6 +697,8 @@ def actors(ctx):
             ctx.reject(entity, "a team named as an owner is an owner, not an actor")
         elif ids.normalise(entity["name"]).rstrip("s") in GENERIC_ACTOR:
             ctx.reject(entity, "a generic word for people, not a role that uses the system")
+        elif group_only(ctx, entity):
+            ctx.reject(entity, "a general group of people, named only in passing, not a listed user")
         elif not interacts(ctx, entity):
             ctx.reject(entity, "named, but not shown using the system (no connector, requirement, user story or users list)")
 

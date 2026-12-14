@@ -178,6 +178,8 @@ class Reader:
                     priority = (value, column, rule, extra)
             elif field == "kind":
                 kind = lookup(config()["category_kinds"], cell) if cell else None
+                if cell and not kind and "metric" in fields.values():
+                    kind = "non_functional"          # an unknown category in a table of targets is a quality
                 if kind:
                     entity["claims"]["kind"] = [ids.claim(kind, "inferred", evidence=[cell_evidence(index, grid.units(row, column))],
                                                           extractor="rule", rule="table_category_column",
@@ -615,11 +617,37 @@ def cell_metric(cell, sentence=""):
         name = cues.percentile_label(cell, name) if re.search(r"\bp\d{2}\b|percentile", cell, re.I) and not name.startswith("p9") else name
     if operator is None:
         operator = ">=" if (name == "availability" or unit == "%") else "="
-    return {"name": name or "target", "operator": operator, "value": match["value"].replace(",", ""), "unit": unit}
+    return cues.bounded_by({"name": name or "target", "operator": operator, "value": match["value"].replace(",", ""), "unit": unit}, cell)
+
+
+CRITERION = re.compile(r"(?m)^\s*(?P<id>AC-?\d{1,4}(?:[-.]\d{1,4})*)\b[:.\-\s]*(?P<text>Given\b[^\n]*?\bwhen\b[^\n]*?\bthen\b[^\n]*)", re.I)
+
+
+def cell_criteria(doc, index):
+    """Acceptance criteria written inside a table cell, each on its own line with its ID; they verify the row's ID."""
+    rows = {}
+    for unit in doc.ledger["units"]:
+        if unit.get("row") is not None:
+            rows.setdefault((unit["block_id"], unit["row"]), []).append(unit)
+    for cells in rows.values():
+        first = next((u for u in cells if u.get("column") == 0), None)
+        parent = first["text"].strip() if first is not None and ID_PATTERN.fullmatch(first["text"].strip()) else None
+        for unit in cells:
+            for match in CRITERION.finditer(unit["text"]):
+                entity = ids.new_entity(doc.application, "acceptance_criterion", match["id"], authored_id=match["id"])
+                if entity["id"] in doc.entities or unit["id"] not in index.units:
+                    continue
+                doc.entities[entity["id"]] = entity
+                entity["sources"] = [doc.aid]
+                text = " ".join(match["text"].split())
+                ids.add_claim(entity, "text", ids.stated(text, verify.unit_evidence(index, unit, match["text"].strip()), "parser"))
+                if parent and parent != match["id"]:
+                    ids.add_claim(entity, "verifies", ids.stated(parent, verify.unit_evidence(index, first), "rule"))
 
 
 def read(doc, index):
     """Read every table of the document. Returns the number of tables read by rules."""
+    cell_criteria(doc, index)
     reader = Reader(doc, index)
     heading, done, previous = "", 0, None
     for block in doc.ledger["blocks"]:

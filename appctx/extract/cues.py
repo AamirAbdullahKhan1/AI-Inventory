@@ -22,7 +22,24 @@ MODAL = (("must", r"\b(?:must|shall|is required to|are required to|required to|n
 PROHIBITION = re.compile(r"\b(?:is|are)\s+(?:strictly\s+)?(?:prohibited|forbidden|not permitted|not allowed)\b|\bnever\b", re.I)
 
 
-def modality(text):
+_WORD = r"[\"'“”‘’]?\b(?:must|shall|will|should|may|can|might|could)\b[\"'“”‘’]?"
+CONVENTION = re.compile(rf"(?P<words>{_WORD}(?:\s*(?:,|and|or|/)\s*{_WORD})*)\s+(?:means?|indicates?|denotes?|signif(?:y|ies))\b"
+                        rf"[^,.;]{{0,50}}?\b(?P<level>mandatory|required|essential|recommended|desirable|optional)\b", re.I)
+LEVELS = {"mandatory": "must", "required": "must", "essential": "must", "recommended": "should", "desirable": "should", "optional": "may"}
+
+
+def conventions(texts):
+    """What a document says its own words mean ("must and will mean mandatory"): word -> modality. Empty when it says nothing."""
+    found = {}
+    for text in texts:
+        for match in CONVENTION.finditer(" ".join(text.split())):
+            for word in re.findall(r"[a-z]+", match["words"].lower()):
+                if word not in ("and", "or"):
+                    found[word] = LEVELS[match["level"].lower()]
+    return found
+
+
+def modality(text, defined=None):
     """('must'|'should'|'may'|'undecided', cue...). A negated modal keeps the modal's strength: 'must not' is must."""
     if re.match(r"\s*as an? ", text, re.I):
         return None        # a user story: 'I can' describes wants, not a requirement strength
@@ -30,11 +47,15 @@ def modality(text):
     if negated:
         word = re.match(r"[A-Za-z']+", negated[0])[0].lower()
         return {"should": "should", "may": "may", "can": "may"}.get(word, "must"), negated[0], negated.start(), negated.end()
+    for match in re.finditer(r"\b(?:must|shall|will|should|may|can|might|could)\b", text, re.I) if defined else ():
+        level = defined.get(match[0].lower())
+        if level:
+            return level, match[0], match.start(), match.end()
     undecided = first(MODAL[-1:], text)         # an open decision outranks a modal word in the same sentence ("can ... is still to be decided")
     return undecided or first(MODAL, text)
 
 
-def polarity(text):
+def polarity(text, defined=None):
     """('negative'|'affirmative', cue...). Affirmative needs a modal or verb cue; with none, polarity is not classified."""
     negated = NEGATED_MODAL.search(text)
     if negated:
@@ -45,6 +66,9 @@ def polarity(text):
     cue = first(MODAL[:3], text)
     if cue:
         return "affirmative", cue[1], cue[2], cue[3]
+    own = modality(text, defined) if defined else None
+    if own:
+        return "affirmative", own[1], own[2], own[3]
     return None
 
 
@@ -158,7 +182,35 @@ SHARE = re.compile(r"\b(?P<op>at least|no fewer than|not less than|a minimum of|
                    r"(?P<value>\d+(?:\.\d+)?)\s*(?:%|percent\b)\s+of\s+(?P<what>[^.;,]{3,80}?)\s+(?=(?:must|shall|should|will|are|is)\b)", re.I)
 
 
+UNITS = {"hours": "h", "hour": "h", "hrs": "h", "minutes": "min", "minute": "min", "mins": "min", "seconds": "s", "second": "s",
+         "secs": "s", "sec": "s", "milliseconds": "ms", "millisecond": "ms"}
+_AFTER = (("<=", r"or (?:less|fewer|below|under|shorter|faster|lower)"), (">=", r"or (?:more|above|higher|over|greater|longer)"))
+_BEFORE = (("<=", r"(?:at most|no more than|not more than|up to|a maximum of|within)"), (">=", r"(?:at least|no less than|not less than|a minimum of)"))
+
+
+def bounded_by(found, text):
+    """Units in one spelling, and a bound written on either side of the value ('2 hours or less', 'at most 2 s')."""
+    found["unit"] = UNITS.get(found["unit"], found["unit"])
+    value = re.escape(str(found["value"])).replace("\\.", r"\.")
+    plain = text.replace(",", "")
+    if found["operator"] == "=":
+        for operator, words in _AFTER:
+            if re.search(rf"(?<![\d.]){value}(?![\d.])[^.;]{{0,15}}?\b{words}\b", plain, re.I):
+                found["operator"] = operator
+        for operator, words in _BEFORE:
+            if re.search(rf"\b{words}\s+{value}(?![\d.])", plain, re.I):
+                found["operator"] = operator
+    return found
+
+
 def metric(text):
+    result = _metric(text)
+    if result:
+        bounded_by(result[0], text)
+    return result
+
+
+def _metric(text):
     """A measurable target stated in the text, e.g. p95 response time under 2 s. Returns (dict, start, end) or None."""
     share = SHARE.search(text)
     if share:          # "at least 70% of X should be within 1 hour": the share is the target, the rest its condition

@@ -648,3 +648,14 @@ requests have no recorded answer and the offline score is partial (recall 0.945)
 One live run, counts only; the miss list has not been read (`receipts/round5-case8-live.json`).
 Recall 0.837, strict precision 0.893, conflicts 4/6, gaps 8/8, self-check 0 failures. Entities, business rules and stated
 AI fields are at or near full recall. Requirements (recall 0.55) and acceptance criteria (0 of 5) did not generalise.
+
+## Round 6, part A: what Case 8 showed (its misses were read, so it is no longer unseen)
+
+- An ID written after a statement ("... [XX-01]", "(XX-01)", "- XX-01") belongs to it; "Withdrawn." before the ID
+  excludes it. Units are not re-cut, so recorded answers still replay.
+- A document's own definition of must/will/should/can/may applies to that document only.
+- A priority cell sets modality for a statement with an ID or a user story; "future idea", "later release" exclude.
+- Criteria written on their own lines inside a cell are read with their IDs and verify the row's ID.
+- "or less / or more / at most" around a value set the operator; units are h, min, s, ms.
+- Words quoted from a prompt and "kept ... so that" facts are not requirements; "Store staff" type groups that only a
+  requirement mentions are not actors; an unknown category beside a target column is non-functional.

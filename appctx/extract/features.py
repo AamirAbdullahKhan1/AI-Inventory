@@ -1,4 +1,6 @@
 """Features: heading/table-named features are stated; groupings are inferred (deterministic first, then one model call)."""
+import re
+
 from ..core import ids
 from ..model import ModelMiss
 from .prompts import expand_grouping, grouping_request
@@ -41,7 +43,12 @@ def group_features(gateway, application, entities, index):
     if len(rest) < 2:
         return
     refs = {f"R{i}": r for i, r in enumerate(rest, 1)}
-    request = grouping_request([(ref, r["claims"]["text"][0]["value"]) for ref, r in refs.items()])
+    def sent(requirement):
+        # a list item is sent with its marker, as the document writes it (the stored text leaves the marker out)
+        value, unit = requirement["claims"]["text"][0]["value"], index.units.get(first_unit(requirement))
+        raw = unit["text"].strip() if unit else ""
+        return raw if re.match(r"[-*+•]\s", raw) and raw.endswith(value) else value
+    request = grouping_request([(ref, sent(r)) for ref, r in refs.items()])
     _, outcome = gateway.run_many([request])[0]
     if isinstance(outcome, ModelMiss) and not gateway.tolerated_miss(outcome):
         raise outcome
