@@ -56,8 +56,12 @@ KIND = (("security", r"\b(?:encrypt\w*|TLS|SSL|authenticat\w*|authoriz\w*|passwo
                            r"\d+(?:\.\d+)?\s?(?:ms|milliseconds|seconds|%))"))
 
 
+KEPT_FOR = (("data", r"\b(?:kept|held|stored|retained|archived|preserved)\s+(?:\w+\s+){0,2}?for\s+(?:at least\s+|up to\s+|a minimum of\s+|"
+                     r"no (?:more|longer) than\s+)?\d+\s*(?:days?|weeks?|months?|years?)\b"),)
+
+
 def requirement_kind(text):
-    return first(KIND, text)
+    return first(KEPT_FOR, text) or first(KIND, text)
 
 
 AUTONOMY = (("advisory", r"\b(?:advice only|advise only|advisory|(?:recommends?|suggests?) only|gives? \w+ advice only)\b"),
@@ -150,8 +154,18 @@ def bounded(text):
              "value": match["value"].replace(",", ""), "unit": unit_name(match["unit"])}, match.start(), match.end())
 
 
+SHARE = re.compile(r"\b(?P<op>at least|no fewer than|not less than|a minimum of|at most|no more than|not more than|a maximum of)\s+"
+                   r"(?P<value>\d+(?:\.\d+)?)\s*(?:%|percent\b)\s+of\s+(?P<what>[^.;,]{3,80}?)\s+(?=(?:must|shall|should|will|are|is)\b)", re.I)
+
+
 def metric(text):
     """A measurable target stated in the text, e.g. p95 response time under 2 s. Returns (dict, start, end) or None."""
+    share = SHARE.search(text)
+    if share:          # "at least 70% of X should be within 1 hour": the share is the target, the rest its condition
+        low = share["op"].lower() in ("at least", "no fewer than", "not less than", "a minimum of")
+        end = re.search(r"[.;](?!\d)", text[share.end():])
+        return ({"name": " ".join(share["what"].lower().split()), "operator": ">=" if low else "<=", "value": share["value"], "unit": "%"},
+                share.start(), share.end() + end.start() if end else len(text))
     reply = REPLY_WITHIN.search(text)
     if reply:
         unit = "s" if reply["unit"].lower().startswith("second") or reply["unit"].lower() == "s" else reply["unit"].lower()

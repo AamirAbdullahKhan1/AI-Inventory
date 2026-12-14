@@ -598,3 +598,15 @@ requests have no recorded answer and the offline score is partial (recall 0.945)
   by rule, whether or not the model proposed it.
 - **Replay.** Joined lead-ins and card tables change some requests, so Case 7 has 12 without a recorded answer. Its
   offline figures are partial until a live run.
+
+## Round 5, C4-C8
+
+- **C4.** A two-column table whose row labels are those of document control is a meta table: nothing is admitted from it.
+  It is still sent to the model in this version, because dropping it changes every request.
+- **C5.** A table whose name column has an unfamiliar title is typed by its other columns (classification or retention:
+  data entities; protocol or authentication: integrations; a type column naming AI kinds with a model column: AI
+  components). Such a table is still shown to the model.
+- **C6.** "At least N% of X should ... within T" has the share as its metric; the quote keeps the condition.
+- **C7.** "Kept / stored / retained for N months" is a data requirement.
+- **C8.** Decision records admit no requirement or rule. A recorded decision or closed issue is not a requirement. An
+  if/when sentence in a numbered step of a process is not a business rule. Given / When / Then tables are read by rule.

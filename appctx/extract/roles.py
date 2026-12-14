@@ -42,6 +42,23 @@ def table_role(header_cells):
     return None
 
 
+# Row labels of a document-control table, whatever its header says ('Item | Detail').
+CONTROL_ONLY = re.compile(r"^(?:document (?:number|no\.?|id|reference|ref)|version|revision|issued?|issue date|date issued|prepared by|"
+                          r"approved by|reviewed by|author(?:ed by)?)$", re.I)
+CONTROL_SHARED = re.compile(r"^(?:status|classification|owner|document owner|date)$", re.I)
+
+
+def control_rows(units):
+    """True when two or more row labels are those of a document-control table, one of them used by nothing else."""
+    columns = {u.get("column") or 0 for u in units}
+    if len(columns) != 2:
+        return False
+    labels = [" ".join(u["text"].split()).strip(" .:*") for u in units if (u.get("column") or 0) == min(columns)]
+    only = sum(1 for t in labels if CONTROL_ONLY.match(t))
+    return only >= 1 and only + sum(1 for t in labels if CONTROL_SHARED.match(t)) >= 2 and only + sum(
+        1 for t in labels if CONTROL_SHARED.match(t)) >= len(labels) - 2
+
+
 def classify(ledger):
     """Sets block['metadata']['role'] and ['role_reason'] on every block. Returns the sections list for coverage:
     [{heading, role, reason, units}]."""
@@ -63,7 +80,7 @@ def classify(ledger):
         if block.get("kind") == "table":
             header = block["metadata"].get("header_rows") or [0]
             cells = [u.get("header") or u["text"] for u in units_by_block.get(block["id"], []) if u.get("row") in header]
-            found = table_role(cells)
+            found = table_role(cells) or ("meta_table" if control_rows(units_by_block.get(block["id"], [])) else None)
             if found:
                 role, reason = found, f"table header ({', '.join(c for c in cells[:4])})"
         block["metadata"]["role"], block["metadata"]["role_reason"] = role, reason

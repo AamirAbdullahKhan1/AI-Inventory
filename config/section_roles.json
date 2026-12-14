@@ -146,10 +146,21 @@
     "decision_records": {
       "headings": [
         "decision (log|records?)",
-        "architecture decision( records?)?",
-        "adrs?"
+        "architecture(al)? decisions?( records?)?",
+        "adrs?",
+        "(key |design )?decisions"
       ],
-      "admit": null
+      "admit": [
+        "component",
+        "ai_component",
+        "integration",
+        "data_store",
+        "api",
+        "data_entity",
+        "actor",
+        "summary_fact",
+        "open_decision"
+      ]
     },
     "data_model": {
       "headings": [
@@ -250,6 +261,38 @@
         "systems"
       ],
       "admit": null
+    },
+    "meta_table": {
+      "headings": [
+        "(?!x)x"
+      ],
+      "send": true,
+      "admit": [],
+      "_note": "a document-control table known by its row labels; nothing is admitted from it"
+    },
+    "process": {
+      "headings": [
+        "(\\w+ )?process(es)?",
+        "process steps",
+        "workflows?"
+      ],
+      "admit": [
+        "component",
+        "ai_component",
+        "integration",
+        "data_store",
+        "api",
+        "data_entity",
+        "actor",
+        "requirement",
+        "business_rule",
+        "summary_fact",
+        "open_decision",
+        "workflow",
+        "workflow_step",
+        "feature"
+      ],
+      "_note": "a named business process: its steps are workflow steps, not business rules"
     }
   },
   "id_kinds": {

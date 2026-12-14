@@ -237,6 +237,9 @@ def requirements(ctx):
             continue
         text = text_claim["value"]
         headings = " / ".join(ctx.headings(unit))
+        if RECORDED_DECISION.search(text) or DECIDED.search(" ".join(text.split())):
+            ctx.reject(entity, "a decision that was taken or a closed issue, not a requirement")
+            continue
         label = rule_label(text)
         authored = entity.get("authored_id") or ""
         if label or (RULE_HEADING.search(headings) and re.match(r"[A-Z]{0,3}R-?\d", authored)):
@@ -322,6 +325,11 @@ DESIGN_TYPES = {"HLD", "LLD", "ADR", "DATA_MODEL", "DEPLOYMENT", "API_SPEC", "AG
 REQUIREMENT_TYPES = {"BRD", "PRD", "FRD", "NFR", "SECURITY_REQ", "DATA_POLICY"}
 
 
+NUMBERED_STEP = re.compile(r"^\s*\d+[.)]\s")
+STEP_HEADING = re.compile(r"\b(?:process|flow|steps|sequence|workflow|journey)\b", re.I)
+RECORDED_DECISION = re.compile(r"\bdecision\s*:", re.I)
+
+
 def unlabelled_rules(ctx):
     """When the documents label their business rules (Rule 1:, BR-01), an unlabelled if/when sentence is a condition on
     something else (an AI component's behaviour, a workflow step), not another business rule."""
@@ -331,7 +339,12 @@ def unlabelled_rules(ctx):
     labelled_in = {source for r in rules if labelled(r) for source in r["sources"]}       # judged per document
     design = {aid for aid, artifact in ctx.index.artifacts.items() if artifact.get("doc_type") in DESIGN_TYPES}
     for rule in rules:
-        if not labelled(rule) and set(rule["sources"]) & labelled_in:
+        unit = ctx.unit_of(rule, "text")
+        step = unit is not None and NUMBERED_STEP.match(ctx.index.blocks[unit["block_id"]]["original_text"]) \
+            and (ctx.index.blocks[unit["block_id"]]["metadata"].get("role") in ("sequence", "process") or STEP_HEADING.search(" / ".join(ctx.headings(unit))))
+        if not labelled(rule) and step:
+            ctx.reject(rule, "an if/when sentence inside a numbered process step is a step of that process")
+        elif not labelled(rule) and set(rule["sources"]) & labelled_in:
             ctx.reject(rule, "an unlabelled if/when sentence in a document that labels its business rules")
         elif not labelled(rule) and rule["sources"] and set(rule["sources"]) <= design:
             ctx.reject(rule, "an if/when sentence in a design document describes behaviour, not a business rule")

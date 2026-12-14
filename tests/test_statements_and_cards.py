@@ -51,3 +51,27 @@ def test_an_identified_statement_in_a_requirements_document_needs_no_model():
     ctx = Context("Demo", {}, {}, [], index)
     labelled_requirements(ctx, [brd])
     assert [e["authored_id"] for e in ctx.entities.values()] == ["XQ-DRV-01"]
+
+
+def test_document_control_rows_and_data_columns_are_recognised_without_familiar_headers():
+    from appctx.extract import roles
+    _, index, (parsed,) = doc_and_index("# Paper\n\n| Item | Detail |\n|---|---|\n| Document number | ZQ-1 |\n| Version | 2 |\n| Status | Approved |\n")
+    roles.classify(parsed)
+    assert [b["metadata"]["role"] for b in parsed["blocks"] if b["kind"] == "table"] == ["meta_table"]
+    (doc,), index, _ = doc_and_index("# Paper\n\n| Data | Classification | Retention |\n|---|---|---|\n| Bay bookings | Internal | 2 years |\n"
+                                 "| Driver badges | Restricted | 1 year |\n")
+    tables.read(doc, index)
+    assert sorted((e["type"], e["name"]) for e in doc.entities.values()) == [("data_entity", "Bay bookings"), ("data_entity", "Driver badges")]
+
+
+def test_a_share_with_a_bound_is_the_metric_and_retention_is_data():
+    found = cues.metric("At least 70% of visits should be logged within 1 hour of arrival.")[0]
+    assert (found["operator"], found["value"], found["unit"]) == (">=", "70", "%")
+    assert cues.requirement_kind("Audit logs shall be kept for 18 months.")[0] == "data"
+
+
+def test_given_when_then_rows_are_acceptance_criteria():
+    (doc,), index, _ = doc_and_index("# Tests\n\n| ID | Given | When | Then |\n|---|---|---|---|\n| AC-K-1 | a driver | they sign in | the bay shows |\n"
+                                     "| | | | |\n| AC-K-2 | a clerk | they log out | the screen clears |\n")
+    tables.read(doc, index)
+    assert [e["name"] for e in doc.entities.values()] == ["AC-K-1", "AC-K-2"]

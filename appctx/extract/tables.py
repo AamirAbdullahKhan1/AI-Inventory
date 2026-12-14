@@ -56,6 +56,8 @@ SETTLED_NOTE = re.compile(r"(?<!to be )(?<!not )\b(?:decided|resolved)\s*:", re.
 SECTION_NUMBER = re.compile(r"^\s*(?:[A-Z]?\d+(?:\.\d+)*[.)]?|[A-Z][.)])\s+")
 CARD_AI_FIELDS = {"model_or_provider", "human_approval", "permitted_data", "permitted_actions", "prohibitions", "autonomy"}
 GENERIC_NAMES = {"entry", "value", "detail", "details", "field", "item", "description", "attribute", "property", "overview", "summary", "purpose"}
+DATA_TITLES = {"data", "data type", "data item", "record", "records", "record type", "information", "data set", "dataset", "data category", "entity"}
+NAME_TITLES = {"name", "system", "party", "partner", "connection", "link", "service", "part", "element", "capability", "solution"}
 FEATURE_ID = re.compile(r"(?:F|E|FEAT|EPIC)-?\d{1,3}", re.I)
 FEATURE_NAME_HEADERS = {"feature", "feature name", "epic", "epic name", "name", "title", "capability"}
 
@@ -255,6 +257,33 @@ class Reader:
         return (value, "priority_column", None) if value else (None, None, None)
 
     # -- inventory tables ---------------------------------------------------------------------------------------------------
+    def acceptance_table(self, grid, headers):
+        """Given / When / Then columns: one acceptance criterion per row, identified by the first column."""
+        named = {norm(h): k for k, h in headers.items()}
+        if not all(word in named for word in ("given", "when", "then")):
+            return False
+        doc, index = self.doc, self.index
+        first = grid.columns[0]
+        parent = next((k for k, h in headers.items() if k != first and norm(h) in ("requirement", "requirement id", "verifies", "req id")), None)
+        for row in grid.rows:
+            parts = [grid.units(row, named[w]) for w in ("given", "when", "then")]
+            if row == grid.header or not all(parts):
+                continue
+            authored = grid.text(row, first).strip()
+            authored = authored if ID_PATTERN.fullmatch(authored) else None
+            units = [u for part in parts for u in part]
+            text = " ".join(f"{w} {grid.text(row, named[w.casefold()])}" for w in ("Given", "When", "Then"))
+            entity = ids.new_entity(doc.application, "acceptance_criterion", authored or text, authored_id=authored)
+            if entity["id"] in doc.entities:
+                continue
+            doc.entities[entity["id"]] = entity
+            entity["sources"] = [doc.aid]
+            ev = cell_evidence(index, units)
+            ids.add_claim(entity, "text", ids.stated(" ".join(ev["quote"].split()), ev, "parser"))
+            if parent is not None and grid.units(row, parent) and ID_PATTERN.fullmatch(grid.text(row, parent).strip()):
+                ids.add_claim(entity, "verifies", ids.stated(grid.text(row, parent).strip(), cell_evidence(index, grid.units(row, parent)), "rule"))
+        return True
+
     def decision_table(self, grid, headers, heading):
         """An open-issues or open-questions table: each row not marked closed is an open decision."""
         text_col = next((k for k, h in headers.items() if norm(h) in DECISION_HEADERS), None)
@@ -314,9 +343,15 @@ class Reader:
                 if entity_type:
                     break
                 name_col = None
+        inferred = name_col is None or entity_type is None
+        if inferred:
+            name_col, entity_type = by_columns(grid, headers)
         if name_col is None or entity_type is None:
             return False
         columns = {k: lookup(c["field_headers"], h) for k, h in headers.items() if k != name_col}
+        if entity_type == "data_entity":
+            columns = {k: ("classification" if f == "data_classification" else
+                           "stores" if norm(headers[k]) in ("stored in", "held in", "store", "system of record") else f) for k, f in columns.items()}
         id_col = next((k for k, h in headers.items() if norm(h) in map(norm, c["id_headers"])), None)
         for row in grid.rows:
             if row == grid.header or not grid.units(row, name_col):
@@ -324,7 +359,8 @@ class Reader:
             self.inventory_record(entity_type, grid, row, name_col, id_col, columns, headers,
                                   cell=lambda r, col: (grid.units(r, col), grid.text(r, col)))
         read = {k for k, f in columns.items() if f and (f in FIELDS.get(entity_type, ()) or f == "kind")} | ({id_col} - {None})
-        self.skip(grid, keep=lambda row, column: column not in read)          # names and unmapped columns still give context
+        if not inferred:          # a table known only by its columns is still shown to the model
+            self.skip(grid, keep=lambda row, column: column not in read)          # names and unmapped columns still give context
         return True
 
     def card_table(self, grid):
@@ -474,6 +510,27 @@ class Reader:
             self.mark(grid, row_key, "name")
 
 
+def by_columns(grid, headers):
+    """A table whose name column has an unfamiliar title says what it lists through its other columns."""
+    c = config()
+    columns = [k for k in grid.columns if k in headers]
+    if len(columns) < 3:
+        return None, None
+    name_col, title = columns[0], norm(headers[columns[0]])
+    fields = {k: lookup(c["field_headers"], headers[k]) for k in columns[1:]}
+    found = set(fields.values())
+    if title in DATA_TITLES and found & {"data_classification", "retention"}:
+        return name_col, "data_entity"
+    if title in NAME_TITLES and found & {"protocol", "authentication"}:
+        return name_col, "integration"
+    kinds = next((k for k, f in fields.items() if f == "kind"), None)
+    if title in NAME_TITLES and kinds is not None and "model_or_provider" in found:
+        values = [cues.ai_kind(grid.text(r, kinds)) for r in grid.rows if r != grid.header]
+        if values and sum(1 for v in values if v) * 2 > len(values):
+            return name_col, "ai_component"
+    return None, None
+
+
 def heading_type(heading):
     words = norm(heading)
     for entity_type, cues_ in config()["heading_types"]:
@@ -584,7 +641,7 @@ def read(doc, index):
         else:
             headers = {column: grid.text(grid.header, column) for column in grid.columns}
         previous = headers
-        if reader.requirement_table(grid, headers) or reader.decision_table(grid, headers, heading) \
+        if reader.acceptance_table(grid, headers) or reader.requirement_table(grid, headers) or reader.decision_table(grid, headers, heading) \
                 or reader.feature_table(grid, headers) or reader.inventory_table(grid, headers, heading) \
                 or reader.card_table(grid) or reader.transposed_table(grid, heading):
             done += 1
