@@ -333,6 +333,12 @@ def security_requirements(section, ctx):
 
 # 8 ------------------------------------------------------------------------------------------------------------------------
 def security_observations(section, ctx):
+    for cover in ctx["doc"]["coverage"]:
+        for picture in cover.get("pictures", []):
+            if picture.get("flags"):
+                section["text"].append(sentence(
+                    f"Possible prompt injection: picture {picture['index'] + 1} of {cover['filename']} holds text addressed to a tool. "
+                    "It was treated as data and not followed.", [cover["artifact_id"]]))
     section["missing"].append({"what": "Security observations come from the rule catalogue (plan A7), which is not evaluated yet. "
                                        "Each one will carry a rule ID, a fixed severity and the triggering facts with their quotes.",
                                "doc_types": []})

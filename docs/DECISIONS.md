@@ -504,3 +504,26 @@ Found on my own output for Case 3 (its conflict list, not its key). Each fix is 
   the largest source of extras on Case 5 (18 found, 7 expected); features 2/9; Case 6 takes no protocol or authentication
   from the draw.io edge labels (0/4); Case 4 still fails the superseded-content check.
 
+
+## Round 4, fixes 1-10 (offline; from the review of the live Case 6 run)
+
+1. **Requirement or rule.** The rule-label pattern also matched "NFR-01" and "FR-11" (they end in R), turning requirements
+   into business rules. A line that starts with a requirement-prefix ID and has a modal word is a requirement, in a bullet,
+   paragraph or text read from a picture. Unlabelled "if/when ..., ..." sentences are judged per document. They are kept
+   from requirement documents with no labelled rules of their own (and read by rules there when the model did not propose
+   them: not quoted speech, not numbered process steps). They are rejected in design documents, where they describe
+   behaviour.
+2. **Connector labels** are split on separators; the parts that name a protocol or authentication (attribute taxonomy)
+   become fields of the integration end.
+3. **Picture node types** come from the legend first ("grey = external service"), then the shape.
+4. **Notes and callouts** are never entities (pictures and draw.io). Instruction-like text in a picture is a shared pattern,
+   flagged on coverage, as a review reason, and under report section 8 (security observations).
+5. **Picture relations:** the label's verb first; an actor's arrow is connects_to; an unlabelled arrow into a store is never
+   "calls"; only then the legend.
+6. **Unverified connectors** (draft, whiteboard, superseded) are compared with text denials too.
+7. **The field search** reads picture uploads' text and the other cells of a table row that names the thing.
+8. **Denials:** "may not", "without write access", "no direct", "has no ... access". A negated verb wins over the first
+   verb. The sentence's subject decides direction: a denial of the reverse arrow is not a contradiction.
+9. **Model names** are compared: identifiers with their size or variant ("-mini" is another model); only a version or date
+   suffix is the same model. Naming one of the other side's models is not a disagreement.
+10. **OIDC and SAML** are sign-on protocols, not credentials: they never disagree with one.

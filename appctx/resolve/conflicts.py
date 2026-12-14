@@ -8,8 +8,25 @@ from ..core import ids
 from ..core.vocab import AI_REQUIRED, INTEGRATION_REQUIRED
 from ..extract import cues, verify
 
-ENUMERABLE = ("autonomy", "human_approval", "protocol", "authentication", "retention", "expiry", "direction")
+ENUMERABLE = ("autonomy", "human_approval", "protocol", "authentication", "retention", "expiry", "direction", "model_or_provider")
 NUMERIC = ("retention", "expiry")
+
+
+MODEL_ID = re.compile(r"(?<![\w.])[a-z]+(?:-[a-z]+)*[- ]?\d+[a-z]?(?:\.\d+)?(?:[- ](?:mini|nano|micro|small|medium|large|turbo|pro|lite|"
+                      r"flash|instruct|preview|\d+b)\b|-[a-z0-9.]+)*(?![\w])", re.I)
+MODEL_SUFFIX = re.compile(r"-(?:\d{4}-\d{2}-\d{2}|\d{8}|v\d+(?:\.\d+)*)$")
+
+
+def model_ids(text):
+    """Model identifiers named in a value. A size or variant ('-mini', '-large') is part of the model; only a version or date
+    suffix is a more specific form of the same model."""
+    out = set()
+    for match in MODEL_ID.finditer(text):
+        name = re.sub(r"\s+", "-", match[0].casefold())
+        name = MODEL_SUFFIX.sub("", name)
+        if not re.match(r"(?:version|release|v|section|page|tier|level|phase|step|in|of|to|at|up|than|over|under)-?\d", name):
+            out.add(name)
+    return out
 
 
 def comparable(field, claim):
@@ -23,6 +40,9 @@ def comparable(field, claim):
         return worded_signature(str(value))
     if field == "direction":
         return direction_label(str(value))
+    if field == "model_or_provider":
+        found = model_ids(str(value))
+        return "|".join(sorted(found)) if found else None      # a provider name alone disagrees with no model
     return verify.squash(value)
 
 
@@ -120,7 +140,8 @@ def integration_groups(entity):
     return groups
 
 
-ADDITIVE = frozenset({"multi-factor authentication"})
+# An added factor (MFA) goes with any mechanism, and a sign-on protocol (OIDC, SAML) is not a credential: neither disagrees.
+ADDITIVE = frozenset({"multi-factor authentication", "OpenID Connect", "SAML"})
 
 
 def disagree(a, b):
@@ -130,7 +151,7 @@ def disagree(a, b):
     if kind_a != kind_b:
         return False          # a value outside the taxonomy ('single sign-on') cannot be shown to disagree with one inside it
     if kind_a == "set":
-        va, vb = va - ADDITIVE, vb - ADDITIVE      # an added factor (MFA) goes with any mechanism; it never disagrees
+        va, vb = va - ADDITIVE, vb - ADDITIVE
         if not va or not vb:
             return False
         return not (va <= vb or vb <= va)
@@ -180,11 +201,13 @@ def conflicts(entities, index):
             artifacts = {key: {c["evidence"][0]["artifact_id"] for c in claims} for key, claims in groups.items()}
             keys = list(groups)
             pairs = [(a, b) for i, a in enumerate(keys) for b in keys[i + 1:] if artifacts[a] != artifacts[b] or len(artifacts[a]) > 1]
+            if field == "model_or_provider":      # naming one of the other's models is not a disagreement
+                pairs = [(a, b) for a, b in pairs if not (set(a.split("|")) <= set(b.split("|")) or set(b.split("|")) <= set(a.split("|")))]
             if not pairs:
                 continue
             a, b = pairs[0]
             out.append(dict(row(entity, field, groups[a][0], groups[b][0], index),
-                            _by_rule=field in NUMERIC or (field in WORDED and any(ch.isdigit() for ch in a + b))))
+                            _by_rule=field in NUMERIC + ("model_or_provider",) or (field in WORDED and any(ch.isdigit() for ch in a + b))))
     return out
 
 

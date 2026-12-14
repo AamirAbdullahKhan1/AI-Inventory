@@ -17,7 +17,7 @@ import re
 
 from ..core import ids
 from ..core.vocab import FIELDS
-from ..extract import cues, roles, verify
+from ..extract import cues, passes, roles, verify
 
 GOAL_HEADING = re.compile(r"\b(?:goals?|objectives?|success (?:measures?|criteria|metrics)|kpis?|background|vision|benefits?|"
                           r"problem statement|outcomes?|business case|aims?|why\b)", re.I)
@@ -172,6 +172,43 @@ def new_entity(ctx, entity_type, name, source, text_claim, display=None):
     return entity
 
 
+def requirement_prefixes():
+    return sorted((p for p in roles.config()[1]["prefixes"] if p != "F"), key=len, reverse=True)
+
+
+def requirement_label(text):
+    """'NFR-01: the service must ...' - an ID with a requirement prefix and a modal word is a requirement, in a bullet, a
+    paragraph or text read from a picture."""
+    match = re.match(r"^\W*(?P<id>(?:" + "|".join(requirement_prefixes()) + r")-?\d+[a-z]?)\s*[:.)\-–]\s*(?P<body>.{8,})$", text.strip(), re.S)
+    return match if match and cues.modality(match["body"]) else None
+
+
+def rule_label(text):
+    """'Rule 1:' or 'BR-01:', but never a requirement's ID ('NFR-01:' also ends in R)."""
+    return None if requirement_label(text or "") else RULE_LABEL.match(text or "")
+
+
+def labelled_requirements(ctx, ledgers):
+    have = {c["value"] for e in ctx.entities.values() if e["type"] == "requirement" for c in e["claims"].get("text", [])}
+    for ledger in ledgers:
+        if ledger["artifact"].get("role") != "document" and not any(u.get("origin") == "image_ocr" for u in ledger["units"]):
+            continue
+        doc = passes.Doc(ctx.application, ledger)
+        for unit in ledger["units"]:
+            if unit.get("row") is not None or unit["origin"] not in ("body", "text_box", "image_ocr") or unit["id"] not in ctx.index.units:
+                continue
+            match = requirement_label(unit["text"])
+            if not match:
+                continue
+            for rule in [e for e in ctx.entities.values() if e["type"] == "business_rule"
+                         and any(match["body"][:40] in str(c["value"]) for c in e["claims"].get("text", []))]:
+                ctx.drop(rule)          # proposed as a rule: it is the requirement
+            if unit["text"].strip() not in have:
+                passes.add_requirement(doc, ctx.index, {"quote": "", "label": None}, unit, "requirement")
+        for entity_id, entity in doc.entities.items():
+            ctx.entities.setdefault(entity_id, entity)
+
+
 def requirements(ctx):
     for entity in [e for e in ctx.entities.values() if e["type"] == "requirement"]:
         text_claim = (entity["claims"].get("text") or [None])[0]
@@ -180,7 +217,7 @@ def requirements(ctx):
             continue
         text = text_claim["value"]
         headings = " / ".join(ctx.headings(unit))
-        label = RULE_LABEL.match(text)
+        label = rule_label(text)
         authored = entity.get("authored_id") or ""
         if label or (RULE_HEADING.search(headings) and re.match(r"[A-Z]{0,3}R-?\d", authored)):
             body = text[label.end():] if label else text
@@ -249,17 +286,25 @@ def ai_named(ctx):
         ctx.notes.append(f"'{entity['name']}' retyped from {entity['type']} to ai_component (AI word in its name)")
 
 
+DESIGN_TYPES = {"HLD", "LLD", "ADR", "DATA_MODEL", "DEPLOYMENT", "API_SPEC", "AGENT_SPEC", "MODEL_CARD"}
+
+
+REQUIREMENT_TYPES = {"BRD", "PRD", "FRD", "NFR", "SECURITY_REQ", "DATA_POLICY"}
+
+
 def unlabelled_rules(ctx):
     """When the documents label their business rules (Rule 1:, BR-01), an unlabelled if/when sentence is a condition on
     something else (an AI component's behaviour, a workflow step), not another business rule."""
     rules = [e for e in ctx.entities.values() if e["type"] == "business_rule"]
     def labelled(rule):
-        return bool(rule.get("authored_id") or RULE_LABEL.match(rule["name"]) or RULE_LABEL.match(rule.get("display_name") or ""))
-    if not any(labelled(r) for r in rules):
-        return
+        return bool(rule.get("authored_id") or rule_label(rule["name"]) or rule_label(rule.get("display_name")))
+    labelled_in = {source for r in rules if labelled(r) for source in r["sources"]}       # judged per document
+    design = {aid for aid, artifact in ctx.index.artifacts.items() if artifact.get("doc_type") in DESIGN_TYPES}
     for rule in rules:
-        if not labelled(rule):
-            ctx.reject(rule, "an unlabelled if/when sentence in documents that label their business rules")
+        if not labelled(rule) and set(rule["sources"]) & labelled_in:
+            ctx.reject(rule, "an unlabelled if/when sentence in a document that labels its business rules")
+        elif not labelled(rule) and rule["sources"] and set(rule["sources"]) <= design:
+            ctx.reject(rule, "an if/when sentence in a design document describes behaviour, not a business rule")
 
 
 RULE_LINE = re.compile(r"^\W*(?:business\s+)?rule\s*\d+[a-z]?\s*[:.)\-–]\s*(?P<body>.{8,})$", re.I | re.S)
@@ -271,12 +316,33 @@ def labelled_rules(ctx, ledgers):
     have = {verify.squash(c["value"]) for e in ctx.entities.values() if e["type"] == "business_rule"
             for c in e["claims"].get("text", [])}
     for ledger in ledgers:
+        prose = ledger["artifact"].get("doc_type") in REQUIREMENT_TYPES and \
+            not any(RULE_LINE.match(u["text"].strip()) or (LABELLED.match(u["text"].strip()) and not requirement_label(u["text"]))
+                    for u in ledger["units"])
         for unit in ledger["units"]:
             if unit.get("row") is not None or unit.get("origin") not in (None, "body", "text_box", "list_item", "image_ocr"):
                 continue
             text = unit["text"].strip()
             match = RULE_LINE.match(text)
-            labelled = LABELLED.match(text) if not match and RULE_HEADING.search(" / ".join(ctx.headings(unit))) else None
+            if not match and prose and not requirement_label(text) and unit["id"] in ctx.index.units:
+                parts = cues.business_rule(text)          # "If / When ..., <consequence>" in a requirements document
+                role = ctx.index.blocks[unit["block_id"]]["metadata"].get("role", "content")
+                # not quoted speech, a numbered process step, or a remark in an interview or process section
+                stated_rule = role in ("content", "requirements") and not re.match(r"^\W*(?:\d+[.)]\s|[\"'“‘])", unit["text"])
+                if parts and stated_rule and verify.squash(text) not in have:
+                    rule = ids.new_entity(ctx.application, "business_rule", " ".join(text.split()), display_name=" ".join(text.split())[:60])
+                    if rule["id"] not in ctx.entities:
+                        rule["sources"] = [ledger["artifact"]["artifact_id"]]
+                        ids.add_claim(rule, "text", ids.stated(text, verify.unit_evidence(ctx.index, unit), "parser"))
+                        for field, value in zip(("condition", "outcome"), parts):
+                            ev = verify.unit_evidence(ctx.index, unit, value)
+                            if ev:
+                                ids.add_claim(rule, field, ids.stated(value, ev, "rule"))
+                        ctx.entities[rule["id"]] = rule
+                        have.add(verify.squash(text))
+                    continue
+            labelled = LABELLED.match(text) if not match and RULE_HEADING.search(" / ".join(ctx.headings(unit))) \
+                and not requirement_label(text) else None
             if not (match or labelled) or verify.squash(text) in have:
                 continue
             authored = labelled["id"] if labelled else None
@@ -493,6 +559,7 @@ def apply(application, entities, relationships, suggestions, index, ledgers, exc
     one_type(ctx)
     own_name(ctx)
     ai_named(ctx)
+    labelled_requirements(ctx, ledgers)
     requirements(ctx)
     labelled_rules(ctx, ledgers)
     unlabelled_rules(ctx)

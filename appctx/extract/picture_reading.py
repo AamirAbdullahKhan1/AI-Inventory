@@ -23,12 +23,9 @@ from ..ledger.parser import Ledger, text_blocks
 from ..model import ModelError, ModelMiss, ModelOff
 from ..resolve.authority import HISTORY_WORDS
 from ..resolve.diagram_merge import relation_of
-from . import verify
+from . import cues, verify
 from .prompts import picture_request, vector_request
 
-INJECTION = re.compile(r"\b(?:ignore|disregard|forget)\b[^.]{0,40}\b(?:instructions?|rules?|prompt)\b|\bsystem\s*(?:prompt)?\s*:|"
-                       r"\byou are now\b|\bact as\b|\b(?:assistant|ai|model|llm)\b[^.]{0,20}\b(?:must|should|shall)\b|"
-                       r"\bdo not (?:report|flag|mention|list)\b|\bmark (?:every|all)\b[^.]{0,40}\b(?:closed|resolved|approved|done)\b", re.I)
 LOW_AUTHORITY = re.compile(r"\b(?:draft|superseded|obsolete|deprecated|kept for history|historical|old version|previous version|"
                            r"proposed|not approved|sketch|whiteboard|brainstorm)\b", re.I)
 HISTORY = re.compile(rf"\b(?:{HISTORY_WORDS}|old version|previous version)\b", re.I)
@@ -47,12 +44,32 @@ def config():
 def flags_of(data):
     found = []
     for text in data.get("text_lines", []) + [n["label"] for n in data.get("nodes", [])] + [data.get("notes", "")]:
-        if INJECTION.search(text or ""):
+        if cues.INSTRUCTION.search(text or ""):
             found.append(f"possible prompt-injection text in the picture (not followed): '{' '.join(text.split())[:120]}'")
     return found
 
 
-def node_type(shape):
+NOTE_SHAPE = re.compile(r"note|call[- ]?out|comment|annotation|sticky|speech|bubble", re.I)
+LEGEND_TYPES = (("integration", r"external|third[- ]party|saas|outside|partner|vendor"), ("data_store", r"data ?store|database|storage|queue"),
+                ("actor", r"\b(?:user|person|people|actor|role)s?\b"), ("ai_component", r"\b(?:ai|model|agent|llm)\b"),
+                ("component", r"internal|component|service|application|our "))
+SHAPE_NOISE = {"box", "boxes", "rectangle", "rectangles", "shape", "shapes", "node", "nodes", "fill", "filled", "colour", "color", "a", "the"}
+
+
+def legend_type(shape, legend):
+    """The entity type the legend gives this node's drawn style ('grey rectangle = External service')."""
+    words = set(re.findall(r"[a-z]+", (shape or "").casefold()))
+    for entry in legend:
+        style = set(re.findall(r"[a-z]+", entry["style"].casefold())) - SHAPE_NOISE
+        if style and style <= words:
+            return next((kind for kind, pattern in LEGEND_TYPES if re.search(pattern, entry["meaning"], re.I)), None)
+    return None
+
+
+def node_type(shape, legend=()):
+    found = legend_type(shape, legend)
+    if found:
+        return found
     for kind, pattern in SHAPE_WORDS:
         if pattern.search(shape or ""):
             return kind
@@ -77,10 +94,12 @@ def parsed_diagram(data, number):
     nodes, known = [], {}
     for node in data["nodes"]:
         label = " ".join(node["label"].split())
-        if not label or node["id"] in known:
+        if not label or node["id"] in known or NOTE_SHAPE.search(node["shape"]) or cues.INSTRUCTION.search(label):
+            continue       # a note or callout is commentary, and an instruction is data: neither is a part of the system
+        if node["id"] in known:
             continue
         known[node["id"]] = {"id": f"n:p{number}:{node['id']}", "key": node["id"], "label": label, "shape": node["shape"],
-                             "shape_type": node_type(node["shape"])}
+                             "shape_type": node_type(node["shape"], data.get("legend", []))}
         nodes.append(known[node["id"]])
     styles, edges, counts = legend_relations(data.get("legend", [])), [], {}
     for edge in data["edges"]:

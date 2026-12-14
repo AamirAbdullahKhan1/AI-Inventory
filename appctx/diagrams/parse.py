@@ -99,6 +99,9 @@ def parse_drawio(text):
         return {"nodes": [], "edges": []}
     for cell in model.iter("mxCell"):
         cid, label = cell.get("id"), clean(cell.get("value"))
+        style = (cell.get("style") or "").lower()
+        if re.search(r"shape=(?:note|callout)|^note\b|;note;|mxgraph\.[\w.]*(?:note|callout|comment)", style):
+            continue       # a note or callout is commentary, not a part of the system
         if cell.get("vertex") == "1" and label:
             node = {"id": f"n:{cid}", "key": cid, "label": label, "shape": cell.get("style")}
             node["shape_type"] = shape_type("drawio", node["shape"])

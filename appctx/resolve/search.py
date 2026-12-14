@@ -48,10 +48,12 @@ def mentions(entity, ledgers, excluded):
     names = [entity["name"]] + [a for a in entity["aliases"] if len(a) >= 2]
     out = []
     for ledger in ledgers:
+        rows = {(u["block_id"], u["row"]) for u in ledger["units"]           # a table row that names it speaks about it
+                if u.get("row") is not None and u.get("text") and any(verify.locate_name(u, name) for name in names)}
         for unit in ledger["units"]:
             if unit["id"] in excluded or not unit.get("text"):
                 continue
-            if any(verify.locate_name(unit, name) for name in names):
+            if (unit["block_id"], unit.get("row")) in rows or any(verify.locate_name(unit, name) for name in names):
                 out.append((ledger["artifact"]["filename"], unit))
     return out
 
@@ -87,7 +89,8 @@ def by_rule(index, field, matches):
 def search(gateway, entities, index, ledgers, excluded=frozenset(), log=lambda m: None):
     """Mutates entities. Returns the number of fields filled."""
     fields = config()
-    documents = [l for l in ledgers if l["artifact"].get("role") == "document"]
+    documents = [l for l in ledgers if l["artifact"].get("role") == "document"
+                 or any(u.get("origin") == "image_ocr" for u in l["units"])]      # text read from a picture upload counts
     wanted, filled = [], 0
     for entity in sorted(entities.values(), key=lambda e: e["id"]):
         missing = [f for f in required(entity) if not has_value(entity, f) and f in fields]

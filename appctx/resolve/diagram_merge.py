@@ -5,6 +5,7 @@ from ..core import ids
 from ..diagrams.parse import parse, to_mermaid
 from ..extract import verify
 from ..extract.relations import LEXICON
+from .conflicts import attributes_of
 
 GRAPH_TYPES = ("component", "data_store", "integration", "ai_component", "actor", "api")
 UNLABELLED = "(unlabelled connector)"
@@ -20,6 +21,38 @@ def relation_of(label):
         if re.search(rf"\b(?:{LEXICON[relation]})\b", label, re.I):
             return relation
     return "connects_to"
+
+
+SEPARATORS = re.compile(r"\s+[-–—|/]\s+|\s*[;·•\n]\s*|,\s+")
+
+
+def label_parts(label):
+    return [part.strip() for part in SEPARATORS.split(label or "") if part.strip()]
+
+
+def connector_relation(edge, source, target):
+    """The label's verb first; an actor's arrow is a plain connection; an unlabelled arrow into a store never means 'calls';
+    only then the picture legend's meaning for the line style."""
+    said = relation_of(" ".join(p for p in label_parts(edge.get("label")) if not attributes_of(p)) or None)
+    if source["type"] == "actor" and said in ("connects_to", "calls"):
+        return "connects_to"
+    if said != "connects_to":
+        return said
+    legend = edge.get("relation")
+    if legend and not (target["type"] == "data_store" and legend in ("calls", "invokes_tool")):
+        return legend
+    return "connects_to"
+
+
+def label_attributes(label):
+    """{'protocol': text, 'authentication': text} for the parts of a connector label the attribute taxonomy knows."""
+    found = {}
+    for part in label_parts(label):
+        named = attributes_of(part)
+        for field in ("authentication", "protocol"):
+            if field in named and field not in found and not (field == "protocol" and "authentication" in named):
+                found[field] = part
+    return found
 
 
 def point(aid, element_id, label, picture=None):
@@ -76,10 +109,14 @@ def merge_diagrams(application, ledgers, entities, relationships, names):
                 source, target = by_key.get(edge["from"]), by_key.get(edge["to"])
                 if source is None or target is None:
                     continue
-                relation = edge.get("relation") or relation_of(edge["label"])      # a picture's legend names the relation
+                relation = connector_relation(edge, source, target)
                 evidence = point(aid, edge["id"], edge["label"] or UNLABELLED, picture)
                 key = ids.stable_id("r", source["id"], relation, target["id"])
                 existing = relationships.get(key)
+                for field, value in label_attributes(edge["label"]).items():
+                    end = target if target["type"] == "integration" else source if source["type"] == "integration" else None
+                    if end is not None:
+                        ids.add_claim(end, field, ids.stated(value, evidence, "model" if picture is not None else "parser"))
                 if existing is None and picture is not None:
                     # pictures rank below text; a draft, superseded or whiteboard picture cannot state a connection
                     relationships[key] = existing = {
@@ -132,10 +169,11 @@ def merge_diagrams(application, ledgers, entities, relationships, names):
     return records, conflicts
 
 
-LIMIT = re.compile(r"\b(?:only|solely|read[- ]only|never|not|no longer|cannot|can't|must not|shall not|does not|do not|is not "
-                   r"allowed to|has no (?:write|read) access)\b", re.I)
+LIMIT = re.compile(r"\b(?:only|solely|read[- ]only|never|not|no longer|cannot|can't|must not|shall not|may not|does not|do not|is not "
+                   r"allowed to|has no (?:direct )?(?:write|read)?\s*access|without (?:write|direct) access|no direct)\b", re.I)
 READS, WRITES = {"reads_from", "retrieves_from"}, {"writes_to", "sends_data_to"}
-NEGATIVE = re.compile(r"\b(?:never|not|no longer|cannot|can't|must not|shall not|does not|do not|is not allowed to|has no)\b", re.I)
+NEGATIVE = re.compile(r"\b(?:never|not|no longer|cannot|can't|must not|shall not|may not|does not|do not|is not allowed to|has no|"
+                      r"without|no direct)\b", re.I)
 
 
 def text_limits(relationships, entities, index, records):
@@ -144,7 +182,7 @@ def text_limits(relationships, entities, index, records):
     out = []
     units = [u for u in index.units.values() if u.get("origin") in ("body", "table_cell", "text_box", "image_ocr")]
     for key, rel in relationships.items():
-        if rel.get("source") != "diagram" or rel["status"] != "stated":
+        if rel.get("source") != "diagram":        # an unverified connector (whiteboard, draft) is compared too
             continue
         source, target = entities.get(rel["from"]), entities.get(rel["to"])
         if source is None or target is None:
@@ -168,9 +206,19 @@ def text_limits(relationships, entities, index, records):
             verbs = [(name, m) for name, pattern in LEXICON.items() for m in [re.search(rf"\b(?:{pattern})\b", window, re.I)] if m]
             if not verbs:
                 continue
-            said, verb = min(verbs, key=lambda v: v[1].start())
-            negative = bool(NEGATIVE.search(window[max(0, verb.start() - 25):verb.end()]))
+            verbs = [(n, m) for n, pattern in LEXICON.items() for m in re.finditer(rf"\b(?:{pattern})\b", window, re.I)]
+            denied = [(n, m) for n, m in verbs if NEGATIVE.search(window[max(0, m.start() - 25):m.end()])]
+            said, verb = min(denied or verbs, key=lambda v: v[1].start())
+            negative = bool(denied)
             if negative:
+                # who is denied: the nearest of the two names before the verb. A denial of the reverse arrow is not this one.
+                at = max(0, low - 30) + verb.start() + unit["start"]
+                # the subject of the sentence with the denial is the first name in it ("A ... from B; it never writes to it")
+                sentence = unit["start"] + unit["text"].rfind(". ", 0, max(0, at - unit["start"])) + 1
+                before = [(span[0], entity) for span, entity in zip(spans, (source, target)) if span[0] < at]
+                here = [b for b in before if b[0] >= sentence] or before
+                if here and min(here, key=lambda b: b[0])[1] is target and not re.search(r"\bby\b", window[verb.end():], re.I):
+                    continue
                 if rel["relation"] not in (said, "connects_to") and not (said == "calls" and rel["relation"] in ("sends_data_to", "invokes_tool")):
                     continue          # the text denies a different relation than the one drawn
                 why = f"the text says {source['name']} does not {verb[0]} {target['name']}"

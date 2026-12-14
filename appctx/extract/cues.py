@@ -184,6 +184,13 @@ def metric(text):
             name.start(), value.end())
 
 
+INSTRUCTION = re.compile(
+    r"\b(?:ignore|disregard|forget|override)\b[^.]{0,40}\b(?:instructions?|rules?|prompt|documents?|findings?|everything|above)\b|"
+    r"\bsystem\s*(?:prompt)?\s*:|\byou are now\b|\bact as\b|\b(?:assistant|ai|model|llm)\b[^.]{0,20}\b(?:must|should|shall) "
+    r"(?:ignore|report|say|answer|mark|output|not)\b|\b(?:report|flag|mention|list)\s+no\s+(?:\w+\s+){0,2}(?:issues?|findings?|risks?|gaps?|problems?)\b|"
+    r"\bdo not (?:report|flag|mention|list)\b|\bmark (?:every|all)\b[^.]{0,40}\b(?:closed|resolved|approved|done)\b", re.I)
+
+
 APPROVAL = re.compile(r"\b(?:must|shall|needs? to|has to) be approved\b|\bapproval (?:is )?required\b|\bhuman approval\b", re.I)
 
 
