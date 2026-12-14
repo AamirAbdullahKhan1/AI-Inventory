@@ -322,11 +322,11 @@ async function run(go, progress, limitBoxes, keep) {
 }
 
 // ---------- screen 3: results ----------
-// The ten report sections (plan A4), then the technical details. Old links (#/app/x/ai and so on) still land on their section.
-const NAV = [["summary", "1. Summary"], ["users", "2. Users and roles"], ["flow", "3. How it works end to end"],
-  ["inventory", "4. Component inventory"], ["data", "5. Data"], ["integrations", "6. Integrations"],
-  ["security", "7. Security and non-functional requirements"], ["observations", "8. Security observations"],
-  ["sources", "9. Coverage of the documents"], ["questions", "10. Missing information and open questions"],
+// The eleven report sections (plan A4), then the technical details. Old links (#/app/x/ai and so on) still land on their section.
+const NAV = [["summary", "1. Summary"], ["users", "2. Users and roles"], ["stack", "3. Tech Stack"],
+  ["flow", "4. How it works end to end"], ["inventory", "5. Component inventory"], ["data", "6. Data"], ["integrations", "7. Integrations"],
+  ["security", "8. Security and non-functional requirements"], ["observations", "9. Security observations"],
+  ["sources", "10. Coverage of the documents"], ["questions", "11. Missing information and open questions"],
   ["technical", "Export and technical details"]];
 const OLD_TABS = { overview: "summary", ai: "inventory", arch: "flow", issues: "questions" };
 async function openResults(name, section) {
@@ -352,14 +352,14 @@ async function loadResults() {
 function render() {
   const panel = $("panel");
   panel.setAttribute("aria-label", (NAV.find((t) => t[0] === state.tab) || [0, "Results"])[1]);
-  const views = { summary: summaryView, users: usersView, flow: flowView, inventory: componentView, data: dataView, integrations: integrationsView,
+  const views = { summary: summaryView, users: usersView, stack: stackView, flow: flowView, inventory: componentView, data: dataView, integrations: integrationsView,
     security: securityView, observations: observationsView, sources: coverageView, questions: questionsView, technical: technicalView };
   fill(panel, el("h2", null, (NAV.find((t) => t[0] === state.tab) || [0, ""])[1]));
   Promise.resolve(views[state.tab](panel)).catch((error) => put(panel, el("p", { class: "notstated" }, error.message)));
 }
 function goToSource(point) {
   state.highlight = point;
-  location.hash = `#/app/${enc(state.app)}/sources`;       // section 9 holds the source reader
+  location.hash = `#/app/${enc(state.app)}/sources`;       // section 10 holds the source reader
 }
 
 // ---------- shared pieces ----------
@@ -702,7 +702,7 @@ function jsonContent() {
 }
 
 
-// ---------- the ten report sections ----------
+// ---------- the eleven report sections ----------
 // Every sentence below is the report's own templated text; the counts of its sources are shown, never new wording.
 const section = (key) => state.doc.report[key];
 const byId = (id) => ["components", "ai_components", "data_stores", "data_entities", "integrations", "apis", "actors", "workflows", "requirements"]
@@ -820,6 +820,12 @@ function dataView(panel) {
     el("td", null, (i.carried_by || []).length ? `${i.carried_by.length} connection(s)` : "")))),
     el("p", { class: "muted" }, "Classification is one of: personal, special category, payment card, credentials, confidential business, public. Only a stated or rule-inferred value is shown."),
     d.data_entities.map((e) => entityDetails(e, ["classification", "attributes", "retention", "stores"])));
+}
+function stackView(panel) {
+  const s = section("tech_stack"), kinds = { technology: "Technology", ai_model: "AI model or provider", hosting: "Hosting or region" };
+  put(panel, missingNote("tech_stack"));
+  if (s.items.length) put(panel, table(["Kind", "Name", "Used by"], s.items.map((i) => el("tr", null, el("td", null, kinds[i.kind] || i.kind),
+    el("td", null, i.value), el("td", null, i.used_by.map((x) => (byId(x) || {}).name || x).join(", "))))));
 }
 function integrationsView(panel) {
   const s = section("integrations"), d = state.doc;

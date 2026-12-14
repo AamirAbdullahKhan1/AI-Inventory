@@ -496,6 +496,7 @@
       "required": [
         "summary",
         "users_and_roles",
+        "tech_stack",
         "end_to_end",
         "component_inventory",
         "data",
@@ -510,6 +511,9 @@
           "$ref": "#/$defs/report_section"
         },
         "users_and_roles": {
+          "$ref": "#/$defs/report_section"
+        },
+        "tech_stack": {
           "$ref": "#/$defs/report_section"
         },
         "end_to_end": {
@@ -1286,7 +1290,7 @@
         "number": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 10
+          "maximum": 11
         },
         "title": {
           "type": "string"

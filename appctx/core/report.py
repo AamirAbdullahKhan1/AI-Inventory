@@ -1,4 +1,4 @@
-"""The ten report sections (plan A4), built from the verified export. Every sentence comes from a template and carries the
+"""The eleven report sections (plan A4), built from the verified export. Every sentence comes from a template and carries the
 IDs it was built from; nothing is model prose. An empty section says what is missing and which document types supply it."""
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 from ..resolve.taxonomy import config as taxonomy_config
 
 PHASES = Path(__file__).resolve().parents[2] / "config" / "phases.json"
-SECTIONS = ("summary", "users_and_roles", "end_to_end", "component_inventory", "data", "integrations",
+SECTIONS = ("summary", "users_and_roles", "tech_stack", "end_to_end", "component_inventory", "data", "integrations",
             "security_requirements", "security_observations", "coverage", "open_questions")
 SECURITY_KINDS = ("security", "compliance", "data", "non_functional")
 NOT_STATED = {"value": None, "status": "not_stated"}
@@ -57,7 +57,8 @@ def build(doc):
     by_id = {e["id"]: e for name in ("components", "ai_components", "data_stores", "data_entities", "integrations", "apis",
                                      "actors", "workflows", "features", "requirements") for e in doc[name]}
     rels = [r for r in doc["relationships"] if r["review"].get("state") != "rejected"]
-    builders = {"summary": summary, "users_and_roles": users_and_roles, "end_to_end": end_to_end,
+    builders = {"summary": summary, "users_and_roles": users_and_roles, "tech_stack": tech_stack,
+                "end_to_end": end_to_end,
                 "component_inventory": component_inventory, "data": data, "integrations": integrations,
                 "security_requirements": security_requirements, "security_observations": security_observations,
                 "coverage": coverage, "open_questions": open_questions}
@@ -112,17 +113,17 @@ def summary(section, ctx):
     issues = doc["conflicts"] + doc["gaps"]
     if issues:
         section["text"].append(sentence(f"{plural(len(doc['conflicts']), 'conflict')} between documents and "
-                                        f"{plural(len(doc['gaps']), 'missing governance fact')} need review (section 10).",
+                                        f"{plural(len(doc['gaps']), 'missing governance fact')} need review (section 11).",
                                         [i["id"] for i in issues]))
         serious = [g for g in doc["gaps"] if g.get("severity") in ("critical", "high")]
         if serious:
             critical = sum(1 for g in serious if g["severity"] == "critical")
             section["text"].append(sentence(f"{plural(critical, 'critical gap')} and {plural(len(serious) - critical, 'high gap')} "
-                                            "matter most for threat modelling (section 10).", [g["id"] for g in serious]))
+                                            "matter most for threat modelling (section 11).", [g["id"] for g in serious]))
     units = sum(c.get("units", 0) for c in doc["coverage"])
     used = sum(c.get("units_with_a_record", 0) for c in doc["coverage"])
     if units:
-        section["text"].append(sentence(f"{used} of {units} passages in the documents produced a fact (section 9).",
+        section["text"].append(sentence(f"{used} of {units} passages in the documents produced a fact (section 10).",
                                         [c["artifact_id"] for c in doc["coverage"]]))
 
 
@@ -164,6 +165,26 @@ VERB = {"connects_to": "connects to (diagram connector)", "sends_data_to": "send
         "depends_on": "depends on"}
 
 
+def tech_stack(section, ctx):
+    """What the application is built with: stated technologies, AI models and providers, and where parts run."""
+    doc, used = ctx["doc"], {}
+    for group in ("components", "data_stores", "integrations", "ai_components", "apis"):
+        for entity in doc[group]:
+            for field, kind in (("technology", "technology"), ("model_or_provider", "ai_model"), ("hosting_or_region", "hosting")):
+                found = fact(entity, field)
+                if found["value"]:
+                    row = used.setdefault((kind, str(found["value"])), {"used_by": [], "sources": []})
+                    row["used_by"].append(entity["id"])
+                    row["sources"] += found.get("sources", [])
+    names = {"technology": "Technology", "ai_model": "AI model or provider", "hosting": "Hosting or region"}
+    for (kind, value), row in sorted(used.items()):
+        section["items"].append({"kind": kind, "value": value, "used_by": row["used_by"], "sources": sorted(set(row["sources"]))})
+        section["text"].append(sentence(f"{names[kind]}: {value}, used by " +
+                                        ", ".join(label(ctx["by_id"][e]) for e in row["used_by"]) + ".",
+                                        row["used_by"], row["sources"]))
+
+
+# 4 ------------------------------------------------------------------------------------------------------------------------
 def end_to_end(section, ctx):
     doc, by_id, rels = ctx["doc"], ctx["by_id"], ctx["rels"]
     between = {}
@@ -258,7 +279,7 @@ def component_inventory(section, ctx):
     section["text"].append(sentence(f"Application inventory: {plural(len(application), 'item')}"
                                     + (f", {len(unknown)} with an unknown category (review)" if unknown else "") + ".",
                                     [i["ref"] for i in application]))
-    if ai or absences:          # with neither, there is nothing to cite: section 4 says only what the documents name
+    if ai or absences:          # with neither, there is nothing to cite: section 5 says only what the documents name
         section["text"].append(sentence(f"AI inventory: {plural(len(ai), 'AI component')} and {plural(len(absences), 'stated absence')}.",
                                         [i["ref"] for i in ai], [a["ref"] for a in absences]))
     if not application and not ai:
@@ -350,15 +371,15 @@ def coverage(section, ctx):
     for c in doc["coverage"]:
         section["items"].append({"kind": "file", "artifact_id": c["artifact_id"], "file": c["filename"], "passages": c.get("units", 0),
                                  "passages_with_a_fact": c.get("units_with_a_record", 0), "unread": c.get("regions_not_read", []) + c.get("pages_unread", [])})
-    checks = [(6, "integrations", doc["integrations"], "authentication", "have authentication stated"),
-              (6, "integrations", doc["integrations"], "protocol", "have a protocol stated"),
-              (4, "AI components", doc["ai_components"], "owner", "have an owner stated"),
-              (4, "AI components", doc["ai_components"], "human_approval", "state where a person approves"),
-              (4, "components", doc["components"], "exposure", "have an exposure found"),
-              (4, "components and data stores", doc["components"] + doc["data_stores"], "category", "have a known category"),
-              (5, "data entities", doc["data_entities"], "classification", "have a classification"),
-              (5, "data entities", doc["data_entities"], "retention", "have a retention period"),
-              (7, "requirements", doc["requirements"], "modality", "have a modality")]
+    checks = [(7, "integrations", doc["integrations"], "authentication", "have authentication stated"),
+              (7, "integrations", doc["integrations"], "protocol", "have a protocol stated"),
+              (5, "AI components", doc["ai_components"], "owner", "have an owner stated"),
+              (5, "AI components", doc["ai_components"], "human_approval", "state where a person approves"),
+              (5, "components", doc["components"], "exposure", "have an exposure found"),
+              (5, "components and data stores", doc["components"] + doc["data_stores"], "category", "have a known category"),
+              (6, "data entities", doc["data_entities"], "classification", "have a classification"),
+              (6, "data entities", doc["data_entities"], "retention", "have a retention period"),
+              (8, "requirements", doc["requirements"], "modality", "have a modality")]
     for number, noun, items, field, phrase in checks:
         if not items:
             continue
