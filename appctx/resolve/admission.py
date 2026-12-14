@@ -396,11 +396,13 @@ def features(ctx):
     listed = [e for e in ctx.entities.values() if e["type"] == "feature" and re.fullmatch(r"(?:F|E|FEAT|EPIC)-?\d{1,3}", e.get("authored_id") or "", re.I)]
     for entity in [e for e in ctx.entities.values() if e["type"] == "feature"]:
         unit = ctx.unit_of(entity)
-        if listed and entity not in listed:
-            points = [ctx.index.units.get(p.get("unit_id")) for cs in entity["claims"].values() for c in cs for p in c["evidence"]]
-            if not any(u is not None and u.get("row") is not None for u in points):
-                ctx.reject(entity, "the documents list their features with IDs in a table; a heading or passing mention is not one")
-                continue
+        points = [ctx.index.units.get(p.get("unit_id")) for cs in entity["claims"].values() for c in cs for p in c["evidence"]]
+        in_table = any(u is not None and u.get("row") is not None for u in points)
+        if entity in listed and in_table:
+            continue          # a row of the feature table, wherever else it is mentioned first (a module heading, a sentence)
+        if listed and entity not in listed and not in_table:
+            ctx.reject(entity, "the documents list their features with IDs in a table; a heading or passing mention is not one")
+            continue
         if unit is not None and unit.get("kind") == "heading" and not FEATURE_WORDS.search(unit["text"]):
             ctx.reject(entity, "a heading on its own does not make a feature")
             continue

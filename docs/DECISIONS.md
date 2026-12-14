@@ -564,3 +564,7 @@ Found on my own output for Case 3 (its conflict list, not its key). Each fix is 
   All three are fixed from column positions. Three test PDFs now read differently (LoanAssist-PRD, ShipWise-PRD,
   ShipWise-SEC). Their recorded answers don't cover the new text, and a store keeps the old reading of an unchanged file:
   load them into a fresh data folder to get the new one. Scores for the new reading need a live round.
+
+**Follow-up to fix 11.** A row of the feature table is admitted even when its first mention is a module heading or a
+sentence. Judging the first mention had dropped three epics on Case 5 and failed its "kept apart" check. Case 5 recall
+went from 0.968 to 0.978 on the stored ledger.

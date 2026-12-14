@@ -65,3 +65,15 @@ def test_open_issue_table_rows_that_are_not_closed_are_open_decisions():
                                      "| Q-1 | Who runs the depot printer | Open |\n| Q-2 | Which kiosk to buy | Closed |\n")
     tables.read(doc, index)
     assert [e["claims"]["text"][0]["value"] for e in doc.entities.values()] == ["Who runs the depot printer"]
+
+
+def test_a_listed_feature_stays_when_its_first_mention_is_a_module_heading():
+    (doc,), index, (ledger,) = doc_and_index("# Product\n\n## Kiosk module\n\n## Feature table\n\n| ID | Feature |\n|---|---|\n"
+                                             "| F1 | Kiosk module |\n| F2 | Driver alerts |\n")
+    tables.read(doc, index)
+    entity = next(e for e in doc.entities.values() if e.get("authored_id") == "F1")
+    heading = next(u for u in ledger["units"] if u["kind"] == "heading" and "Kiosk" in u["text"])
+    entity["claims"]["name"].insert(0, ids.stated("Kiosk module", verify.unit_evidence(index, heading, "Kiosk module"), "model"))
+    entities = {entity["id"]: entity}
+    features(Context("Demo", entities, {}, [], index))
+    assert entities
