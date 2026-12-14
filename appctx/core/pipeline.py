@@ -6,6 +6,8 @@ import traceback
 from ..extract import features, passes, relations, sections as sectioning, tables, verify
 from ..model import Gateway, ModelError, ModelMiss
 from ..resolve.diagram_merge import merge_diagrams
+from ..extract import batching
+from ..extract.prompts import compacting
 from ..resolve import admission, glossary, taxonomy, analyse, conflicts as find_conflicts, gaps as find_gaps, merge
 from . import ids
 
@@ -123,6 +125,7 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     log(f"glossary: {len(terms)} line(s) from all documents")
     log(f"{len(latest)} file(s) to process in mode '{provider.mode}'")
     modeled = provider.mode != "off"
+    compact = compacting()
     for item, ledger in zip(latest, ledgers):
         role = ledger["artifact"].get("role")
         read_text = any(u.get("origin") == "image_ocr" for u in ledger["units"])
@@ -147,6 +150,8 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         read = tables.read(doc, index)                     # rules first: the model is not asked for what the tables state
         if read:
             log(f"{ledger['artifact']['filename']}: {read} table(s) read by rules")
+        if compact:          # read after this loop, several small documents to a call
+            continue
         parts = sectioning.build_sections(ledger, skip=doc.skip_inventory)
         log(f"{ledger['artifact']['filename']}: {len(parts)} section(s)")
         if parts:
@@ -155,6 +160,14 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         facts = sectioning.build_sections(ledger, skip=doc.skip_facts)
         passes.fields(gateway, doc, index, facts)
         log(f"{ledger['artifact']['filename']}: {len(doc.entities)} entities, {len(doc.rejected)} rejected")
+    if compact and modeled:
+        read = [d for d in docs if d.ledger["units"]]
+        batching.inventory(gateway, index, [(d, s) for d in read for s in sectioning.build_sections(d.ledger, skip=d.skip_inventory)])
+        for doc in read:
+            passes.assign_refs(doc)
+        batching.fields(gateway, index, [(d, s) for d in read for s in sectioning.build_sections(d.ledger, skip=d.skip_facts)])
+        for doc in read:
+            log(f"{doc.ledger['artifact']['filename']}: {len(doc.entities)} entities, {len(doc.rejected)} rejected")
     log("stage: checking evidence and merging")
     entities, suggestions = merge(app["name"], docs)
     dropped = apply_authority(entities, excluded, index)
@@ -172,9 +185,9 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         [e for e in ordered if e["type"] not in ("requirement", "acceptance_criterion", "business_rule", "open_decision", "ai_absence")], 1)]
     all_relationships, unreviewed_by_doc = {}, {}
     if modeled:
-        for doc in docs:
-            found, unread = relations.relationships(gateway, doc, index, graph_entities)
-            unreviewed_by_doc[doc.aid] = unread
+        for group in ([docs] if compact and docs else [[d] for d in docs]):
+            found, unread = relations.relationships(gateway, group, index, graph_entities, shared=compact)
+            unreviewed_by_doc.update(unread)
             for rel in found:
                 if rel["evidence"][0].get("unit_id") in excluded:
                     continue

@@ -667,3 +667,14 @@ AI fields are at or near full recall. Requirements (recall 0.55) and acceptance 
 - A legend style meaning "event or approval" is an approval from a person and an event between systems.
 - "Restored within N hours" is a recovery-time statement; "it" takes the thing named in the sentence before. Recovery
   and response-time conflicts are reported under their full field names.
+
+## Round 6, part C: tokens
+
+- With `APPCTX_COMPACT=1`, sections of several documents share inventory, facts and relationship calls (up to about
+  3,000 tokens of text). Each reply item goes back to the document whose unit it cites. Off by default: the requests
+  differ, so recall can only be checked live.
+- Estimated input tokens per 1,000 characters, text requests, default -> compact and batched: small packs 1,170-2,100 ->
+  880-1,200; Case 7 919 -> 745; Case 5 1,034 -> 902. Calls fall by up to two thirds.
+- Not built: one call for inventory and facts together. It needs a new prompt that only live runs can judge.
+- Prompt caching will not apply: the longest stable prefix (facts instructions and schema) is about 900 tokens, under
+  the 1,024 needed. Padding it to reach the threshold has not been tried.

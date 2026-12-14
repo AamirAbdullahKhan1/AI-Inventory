@@ -76,6 +76,12 @@ def authored_evidence(index, unit, authored_id):
 
 
 def inventory(gateway, doc, index, sections):
+    run_sections(gateway, sections, inventory_request, inventory_handler(doc, index), doc, expand_inventory)
+    assign_refs(doc)
+    return doc
+
+
+def inventory_handler(doc, index):
     def handle(section, data):
         for item in data["entities"]:
             unit = section.resolve(item["unit"])
@@ -112,9 +118,7 @@ def inventory(gateway, doc, index, sections):
                 elif not found.get("authored_id"):
                     found["authored_id"] = item["authored_id"]
                     ids.add_claim(found, "authored_id", ids.stated(item["authored_id"], proof, "model"))
-    run_sections(gateway, sections, inventory_request, handle, doc, expand_inventory)
-    assign_refs(doc)
-    return doc
+    return handle
 
 
 def assign_refs(doc):
@@ -299,8 +303,18 @@ def add_requirement(doc, index, item, unit, kind):
 
 
 def fields(gateway, doc, index, sections):
-    last_requirement = {"id": None}
+    run_sections(gateway, sections, lambda s: facts_request(s, doc.entity_list()), fields_handler(doc, index, {"id": None}),
+                 doc, expand_facts)
+    return finish(doc, index)
 
+
+def finish(doc, index):
+    finish_ai_components(doc, index)
+    classify_ai(doc, index)
+    return doc
+
+
+def fields_handler(doc, index, last_requirement):
     def handle(section, data):
         entities = {ref: doc.entities[eid] for ref, eid in doc.refs.items()}
         for item in data["items"]:
@@ -421,10 +435,7 @@ def fields(gateway, doc, index, sections):
                 ids.add_claim(entity, "step" if label != "exception" else "exception",
                               ids.stated(" ".join(unit["text"].split()), verify.unit_evidence(index, unit), "parser",
                                          note=f"order {number}" if number else None))
-    run_sections(gateway, sections, lambda s: facts_request(s, doc.entity_list()), handle, doc, expand_facts)
-    finish_ai_components(doc, index)
-    classify_ai(doc, index)
-    return doc
+    return handle
 
 
 def lead_step(text):

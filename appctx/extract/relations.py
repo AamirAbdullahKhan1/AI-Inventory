@@ -74,27 +74,33 @@ def candidates(doc, index, entities):
     return out
 
 
-def relationships(gateway, doc, index, entities, batch=40):
-    """entities: [(ref, entity)] for the whole application. Returns (relationships, unreviewed_count)."""
+def relationships(gateway, docs, index, entities, shared=False, batch=40):
+    """entities: [(ref, entity)] for the whole application. shared: documents' sentences share calls.
+    Returns (relationships, {artifact id: unreviewed count})."""
     by_ref = dict(entities)
-    units = candidates(doc, index, [(r, e) for r, e in entities if e["type"] not in ("feature", "workflow", "requirement", "actor")])
-    found, not_reviewed = {}, 0
+    mentioned = [(r, e) for r, e in entities if e["type"] not in ("feature", "workflow", "requirement", "actor")]
+    per_doc = [[(doc, unit) for unit in candidates(doc, index, mentioned)] for doc in docs]
+    pools = [[pair for pairs in per_doc for pair in pairs]] if shared else per_doc
+    found, not_reviewed = {}, {doc.aid: 0 for doc in docs}
     requests, groups = [], []
-    for number, start in enumerate(range(0, len(units), batch)):
-        group = units[start:start + batch]
-        refs = [(f"u{i + 1}", unit) for i, unit in enumerate(group)]
-        requests.append(relationships_request(doc.aid, number, doc.ledger["artifact"]["filename"], entities, refs))
-        groups.append(dict(refs))
+    for pool in pools:
+        for number, start in enumerate(range(0, len(pool), batch)):
+            group = pool[start:start + batch]
+            refs = [(f"u{i + 1}", unit) for i, (_, unit) in enumerate(group)]
+            title = "several documents" if shared else group[0][0].ledger["artifact"]["filename"]
+            requests.append(relationships_request("*" if shared else group[0][0].aid, number, title, entities, refs))
+            groups.append({f"u{i + 1}": pair for i, pair in enumerate(group)})
     for (request, outcome), refs in zip(gateway.run_many(requests), groups):
         if isinstance(outcome, ModelMiss) and not gateway.tolerated_miss(outcome):
             raise outcome
         if isinstance(outcome, Exception):
-            doc.failed_sections.append({"section": f"relationships-{request.index}", "reason": str(outcome),
-                                        "units": [u["id"] for u in refs.values()]})
-            not_reviewed += len(refs)
+            for doc in {d.aid: d for d, _ in refs.values()}.values():
+                units = [u["id"] for d, u in refs.values() if d is doc]
+                doc.failed_sections.append({"section": f"relationships-{request.index}", "reason": str(outcome), "units": units})
+                not_reviewed[doc.aid] += len(units)
             continue
         for item in expand_relationships(outcome.data)["relationships"]:
-            unit = refs.get(item["unit"])
+            doc, unit = refs.get(item["unit"], (docs[0], None))
             source, target = by_ref.get(item["from_id"]), by_ref.get(item["to_id"])
             named = dict(item, from_name=source["name"] if source else None, to_name=target["name"] if target else None)
             if unit is None or source is None or target is None:
