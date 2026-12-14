@@ -25,6 +25,19 @@ def scheme_words(scheme):
             "x509": "mutual TLS", "userpassword": "user name and password"}.get(kind, kind or "unnamed scheme")
 
 
+def references(node):
+    """(holder, key, schema name) of every $ref to a schema inside an operation."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "$ref" and isinstance(value, str) and ("/schemas/" in value or "/definitions/" in value):
+                yield node, key, value.rsplit("/", 1)[-1]
+            else:
+                yield from references(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from references(value)
+
+
 class Reader:
     rule = "api_specification"
 
@@ -78,6 +91,9 @@ class Reader:
                 if transport:
                     self.fact(api, "protocol", transport[0], transport[1])
                 self.security(api, operation, tree, schemes, line)
+                for node, key, name in references(operation):
+                    if evidence := self.cite(node, key):
+                        self.fact(api, "carries", name, evidence, stated=True)
         for name, scheme in schemes.items():
             if service and isinstance(scheme, dict):
                 self.fact(service, "authentication", scheme_words(scheme), self.cite(schemes, name))

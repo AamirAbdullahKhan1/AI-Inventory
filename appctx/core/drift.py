@@ -4,7 +4,7 @@ from . import ids
 
 PARTS = ("component", "ai_component", "data_store", "data_entity", "integration", "api")
 COMPARED = ("protocol", "authentication", "model_or_provider", "hosting_or_region", "human_approval", "permitted_actions",
-            "permitted_data", "data_classification", "classification", "retention", "owner", "technology", "trust_zone", "exposure")
+            "permitted_data", "data_classification", "classification", "retention", "owner", "technology", "trust_zone", "exposure", "encryption")
 
 
 def key(entity):

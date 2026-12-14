@@ -3,6 +3,7 @@ IDs it was built from; nothing is model prose. An empty section says what is mis
 import json
 from pathlib import Path
 
+from ..diagrams.observations import observe
 from ..resolve.taxonomy import config as taxonomy_config
 
 PHASES = Path(__file__).resolve().parents[2] / "config" / "phases.json"
@@ -370,9 +371,23 @@ def security_observations(section, ctx):
                 section["text"].append(sentence(
                     f"Possible prompt injection: picture {picture['index'] + 1} of {cover['filename']} holds text addressed to a tool. "
                     "It was treated as data and not followed.", [cover["artifact_id"]]))
-    section["missing"].append({"what": "Security observations come from the rule catalogue (plan A7), which is not evaluated yet. "
-                                       "Each one will carry a rule ID, a fixed severity and the triggering facts with their quotes.",
-                               "doc_types": []})
+    doc = ctx["doc"]
+    if not doc.get("data_flow"):
+        section["missing"].append({"what": "Security observations from the data flow rules are made for a post-development "
+                                           "analysis.", "doc_types": []})
+        return
+    everything = [s["artifact_id"] for s in doc["sources"]]
+    for found in observe(doc):
+        section["items"].append(dict(found, kind="observation"))
+        section["text"].append(sentence(found["text"], found["sources"] or everything))
+    for change in doc.get("drift") or []:
+        section["items"].append({"kind": "drift", **{k: change[k] for k in ("change", "what", "subject", "field", "before", "after")},
+                                 "sources": everything})
+    if doc.get("drift"):
+        section["text"].append(sentence(f"{plural(len(doc['drift']), 'difference')} from the pre-development baseline: listed for a "
+                                        "person to check.", everything))
+    section["missing"].append({"what": "These rules see only what the documents state: they are things to check, not findings. "
+                                       "A rule for administrator paths that appear only in a runbook is not built.", "doc_types": []})
 
 
 # 9 ------------------------------------------------------------------------------------------------------------------------
@@ -414,6 +429,8 @@ def open_questions(section, ctx):
     for row in doc["conflicts"]:
         values = " or ".join(f"'{s['value']}'" for s in row["sides"])
         ask("conflict", f"Which is right for the {row['field'].replace('_', ' ')} of {row['entity_name']}: {values}?", row["id"], row["entity"])
+    for row in (doc.get("data_flow") or {}).get("gaps", []):          # holes in the data flow diagram, most serious first
+        ask("data_flow", row["missing"], row["ref"], rank=row["rank"])
     for row in doc["gaps"]:
         if row.get("severity") not in ("critical", "high"):
             ask_gap(row)

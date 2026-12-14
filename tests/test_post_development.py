@@ -51,7 +51,11 @@ def test_a_post_development_run_draws_the_data_flow_and_compares_with_the_baseli
     by_ends = {(names[f["from"]], names[f["to"]]): f for f in flow["flows"]}
     assert by_ends[("Rider App", "Timetable Service")]["authentication"]          # a call into the service
     assert by_ends[("Stop Database", "Timetable Service")]["authentication"] is None      # the specification says nothing of the database
-    assert flow["gaps"] and flow["mermaid"].startswith("flowchart") and "<mxfile>" in flow["drawio"]
+    assert [f["id"] for f in flow["flows"]] == [f"F{n}" for n in range(1, len(flow["flows"]) + 1)]
+    assert any("Stop Database" == g["subject"] and g["check"] == "store_writer" for g in flow["gaps"])
+    assert any(q["kind"] == "data_flow" for q in after["report"]["open_questions"]["items"])
+    assert flow["mermaid"].startswith("flowchart") and "<mxfile>" in flow["drawio"]
+    assert [v["title"] for v in flow["levels"]][:2] == ["Level 0: context", "Level 1: system"]
     assert after["drift"] == []
 
 

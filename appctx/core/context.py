@@ -117,6 +117,12 @@ def build(results, meta, reviews, app, *, mode):
     doc["diagrams"] = doc["diagrams"] + generate(doc)
     doc["data_flow"] = dataflow.build(doc) if doc["run"]["phase"] == "post_development" else None
     doc["drift"] = meta.get("drift")
+    if doc["data_flow"] and doc["drift"]:
+        added = {o["subject"] for o in doc["drift"] if o["change"] == "added" and o["what"] == "relationship"}
+        title = {e["id"]: e["name"] for e in results["entities"]}
+        new = {r["id"] for r in results["relationships"] if f"{title.get(r['from'])} {r['relation']} {title.get(r['to'])}" in added}
+        for flow in doc["data_flow"]["flows"]:
+            flow["changed_since_design"] = flow["ref"] in new
     from .report import build as build_report
     doc["report"] = build_report(doc)
     return doc

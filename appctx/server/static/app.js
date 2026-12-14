@@ -777,23 +777,45 @@ function saveText(text, name, type) {
 async function dataFlowView(panel) {
   const flow = state.doc.data_flow, drift = state.doc.drift;
   if (flow) {
+    const name = (id) => (flow.nodes.find((n) => n.id === id) || { name: id }).name;
     const box = el("div", { class: "diagram-box" });
-    put(panel, el("h3", null, "Data flow diagram"), el("p", { class: "muted" }, flow.caption + " Thick lines cross a trust boundary."), box,
-      el("div", { class: "row" },
-        el("button", { type: "button", class: "small", onclick: () => saveText(flow.mermaid, "data-flow.mmd", "text/plain") }, "Download Mermaid"),
-        el("button", { type: "button", class: "small", onclick: () => saveText(flow.drawio, "data-flow.drawio", "application/xml") }, "Download draw.io"),
+    const select = el("select", { "aria-label": "Diagram level", onchange: () => draw() }, flow.levels.map((v, i) => el("option", { value: i, selected: i === 1 }, v.title)));
+    let level = flow.levels[1];
+    const draw = async () => {
+      level = flow.levels[Number(select.value)];
+      fill(box, "");
+      try {
+        const { svg } = await window.mermaid.render(`dataflow-${Date.now()}`, level.mermaid);
+        const node = document.importNode(new DOMParser().parseFromString(svg, "image/svg+xml").documentElement, true);
+        const view = (node.getAttribute("viewBox") || "").split(/\s+/).map(Number);
+        if (view.length === 4 && view[2] > 0) { node.style.maxWidth = "none"; node.setAttribute("width", view[2]); node.setAttribute("height", view[3]); }
+        box.append(node);
+      } catch (error) { box.append(el("p", { class: "notstated" }, "Diagram could not be drawn: " + error.message), el("pre", { class: "json" }, level.mermaid)); }
+    };
+    const quotes = (f) => f.evidence.map((p) => p.quote || p.label || "").filter(Boolean).join("\n");
+    const shown = (value) => value ? value : el("span", { class: "notstated" }, "Not stated");
+    put(panel, el("h3", null, "Data flow diagram"),
+      el("p", { class: "muted" }, flow.caption + " Solid lines are stated or drawn in a supplied diagram, dashed lines are inferred by a named rule, red dotted lines are missing information. ⇄ marks a flow that crosses a trust boundary."),
+      el("div", { class: "row" }, select,
+        el("button", { type: "button", class: "small", onclick: () => saveText(level.mermaid, "data-flow.mmd", "text/plain") }, "Download Mermaid"),
+        el("button", { type: "button", class: "small", onclick: () => saveText(level.drawio, "data-flow.drawio", "application/xml") }, "Download draw.io"),
         el("button", { type: "button", class: "small", onclick: () => saveText(JSON.stringify(flow, null, 2), "data-flow.json", "application/json") }, "Download JSON")),
-      flow.gaps.length ? el("details", null, el("summary", null, `${flow.gaps.length} thing(s) the documents do not say`),
-        el("ul", { class: "plain" }, flow.gaps.map((g) => el("li", null, `${g.subject}: ${g.missing}`)))) : null);
-    try {
-      const { svg } = await window.mermaid.render(`dataflow-${Date.now()}`, flow.mermaid);
-      box.append(document.importNode(new DOMParser().parseFromString(svg, "image/svg+xml").documentElement, true));
-    } catch (error) { box.append(el("p", { class: "notstated" }, "Diagram could not be drawn: " + error.message), el("pre", { class: "json" }, flow.mermaid)); }
+      box,
+      table(["ID", "From", "To", "Status", "Data", "Protocol", "Authentication", "Encryption", "Boundary", "AI role"],
+        flow.flows.map((f) => el("tr", { title: quotes(f) }, el("td", null, f.id, f.changed_since_design ? el("div", null, badge("changed since design", "inferred", true)) : null), el("td", null, name(f.from)), el("td", null, name(f.to)),
+          el("td", null, badge(f.status, f.status === "missing" ? "missing" : f.status === "inferred" ? "inferred" : "stated", true),
+            f.rule && flow.rules[f.rule] ? el("div", { class: "muted" }, flow.rules[f.rule]) : null),
+          el("td", null, shown(f.data.join(", ")), f.classification ? el("div", { class: "muted" }, f.classification) : null),
+          el("td", null, shown(f.protocol)), el("td", null, shown(f.authentication)), el("td", null, shown(f.encryption)),
+          el("td", null, f.crosses_boundary === null ? "Unknown" : f.boundary || "No"), el("td", null, f.ai_role || "")))),
+      el("p", { class: "muted" }, "Point at a row to read the words it came from."),
+      flow.gaps.length ? el("details", null, el("summary", null, `${flow.gaps.length} question(s) the documents leave open`),
+        el("ol", null, flow.gaps.map((g) => el("li", null, g.missing)))) : null);
+    await draw();
   }
   if (drift) put(panel, el("h3", null, "Changes since the pre-development baseline"),
     el("p", { class: "muted" }, "For a person to check. A difference is not by itself a fault."),
-    drift.length ? el("ul", { class: "plain" }, drift.map((o) => el("li", null, badge(o.change, "muted"), ` ${o.what.replace(/_/g, " ")}: ${o.subject}`,
-      o.field ? ` (${o.field.replace(/_/g, " ")}: ${o.before} → ${o.after})` : ""))) : el("p", null, "No differences were found."));
+    drift.length ? driftList(drift) : el("p", null, "No differences were found."));
 }
 function componentView(panel) {
   const s = section("component_inventory"), d = state.doc;
@@ -856,7 +878,17 @@ function securityView(panel) {
   featuresView(holder);
 }
 function observationsView(panel) {
-  put(panel, sentences(section("security_observations").text), missingNote("security_observations"));
+  const s = section("security_observations"), found = s.items.filter((i) => i.kind === "observation"), drift = s.items.filter((i) => i.kind === "drift");
+  const names = { high: "High", medium: "Medium", low: "Low" };
+  if (!found.length) put(panel, sentences(s.text));
+  put(panel, missingNote("security_observations"));
+  if (found.length) put(panel, el("h3", null, `Observations to check (${found.length})`), el("ul", null, found.map((o) => el("li", null,
+    el("span", { class: `badge sev-${o.severity}` }, names[o.severity]), " ", o.text))));
+  if (drift.length) put(panel, el("h3", null, `Changes since the pre-development baseline (${drift.length})`), driftList(drift));
+}
+function driftList(drift) {
+  return el("ul", { class: "plain" }, drift.map((o) => el("li", null, badge(o.change, "muted"), ` ${o.what.replace(/_/g, " ")}: ${o.subject}`,
+    o.field ? ` (${o.field.replace(/_/g, " ")}: ${o.before} → ${o.after})` : "")));
 }
 async function coverageView(panel) {
   put(panel, sentences(section("coverage").text));
@@ -868,7 +900,7 @@ function questionsView(panel) {
   const openLabel = { not_stated: "the documents don't say", not_sure: "the engine isn't sure" };
   const serious = s.items.filter((i) => i.kind === "gap" && (i.severity === "critical" || i.severity === "high"));
   const kinds = { conflict: "Conflicts", gap: "Not stated", open_decision: "Open decisions", unverified_relationship: "Unconfirmed connections",
-    unknown_category: "Unknown categories", missing_document: "Missing documents" };
+    unknown_category: "Unknown categories", missing_document: "Missing documents", data_flow: "Holes in the data flow diagram, most serious first" };
   put(panel, el("p", { class: "muted" }, `${s.items.length} question(s). Each one can be answered later in the questionnaire.`), missingNote("open_questions"));
   const gapLine = (i) => el("li", null, el("span", { class: `badge sev-${i.severity || "medium"}` }, severityLabel[i.severity] || "Medium"), " ",
     i.question, " ", el("span", { class: "muted" }, `(${openLabel[i.open_as] || openLabel.not_stated})`));
