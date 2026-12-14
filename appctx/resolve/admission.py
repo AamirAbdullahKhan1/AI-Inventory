@@ -272,7 +272,7 @@ def labelled_rules(ctx, ledgers):
             for c in e["claims"].get("text", [])}
     for ledger in ledgers:
         for unit in ledger["units"]:
-            if unit.get("row") is not None or unit.get("origin") not in (None, "body", "text_box", "list_item"):
+            if unit.get("row") is not None or unit.get("origin") not in (None, "body", "text_box", "list_item", "image_ocr"):
                 continue
             text = unit["text"].strip()
             match = RULE_LINE.match(text)
@@ -377,7 +377,7 @@ def retention_sentences(ctx, excluded):
     whichever document says it (a document's facts pass only sees the entities that document names)."""
     holders = [e for e in ctx.entities.values() if e["type"] in ("data_entity", "data_store")]
     for unit in ctx.index.units.values():
-        if unit["id"] in excluded or unit["origin"] not in ("body", "table_cell", "text_box"):
+        if unit["id"] in excluded or unit["origin"] not in ("body", "table_cell", "text_box", "image_ocr"):
             continue
         found = RETAIN.search(unit["text"])
         if not found:

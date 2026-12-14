@@ -110,3 +110,30 @@ def test_markdown_link_to_a_picture_not_supplied():
     md = b"# Design\n\nSee the overview.\n\n![Overview](images/overview.png)\n"
     records, _ = pictures.inventory(md, "design.md", parse(md, "design.md"), supplied=["design.md"])
     assert [(r["source"], r["skip"]) for r in records] == [("markdown_link", "referenced picture not supplied")]
+
+
+def test_text_read_from_a_picture_is_sent_to_the_model_and_its_tables_read():
+    from appctx.extract import sections, tables, verify
+    from appctx.extract.passes import Doc
+    from appctx.extract.picture_reading import ocr_ledger
+    ledger = parse(b"# Appendix\n\nSee the export below.\n", "frd.md")
+    blocks, units = ocr_ledger(ledger["artifact"]["artifact_id"], 0, {"text_lines": [
+        "Backlog export", "ID | Requirement | Priority", "FR-7 | The portal must print labels. | Must"]}, ["Appendix"])
+    ledger["blocks"] += blocks
+    ledger["units"] += units
+    sent = {u["id"] for part in sections.build_sections(ledger) for u in part.units}
+    assert {u["id"] for u in units} <= sent
+    doc = Doc("Demo", ledger)
+    tables.read(doc, verify.Index([ledger]))
+    assert [e["authored_id"] for e in doc.entities.values() if e["type"] == "requirement"] == ["FR-7"]
+
+
+def test_a_superseded_picture_adds_no_entities():
+    from appctx.resolve.diagram_merge import merge_diagrams
+    ledger = parse(b"# Design\n", "d.md")
+    ledger["supplied_diagrams"] = [{"format": "picture", "picture": 0, "authority": "superseded", "block_id": None,
+                                    "parsed": {"nodes": [{"id": "n:p0:a", "key": "a", "label": "Fax Bridge", "shape": "box",
+                                                          "shape_type": "component"}], "edges": []}}]
+    entities = {}
+    merge_diagrams("Demo", [ledger], entities, {}, {})
+    assert entities == {}

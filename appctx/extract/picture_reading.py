@@ -21,6 +21,7 @@ from ..diagrams.parse import shape_type
 from ..ledger import pictures
 from ..ledger.parser import Ledger, text_blocks
 from ..model import ModelError, ModelMiss, ModelOff
+from ..resolve.authority import HISTORY_WORDS
 from ..resolve.diagram_merge import relation_of
 from . import verify
 from .prompts import picture_request, vector_request
@@ -30,6 +31,7 @@ INJECTION = re.compile(r"\b(?:ignore|disregard|forget)\b[^.]{0,40}\b(?:instructi
                        r"\bdo not (?:report|flag|mention|list)\b|\bmark (?:every|all)\b[^.]{0,40}\b(?:closed|resolved|approved|done)\b", re.I)
 LOW_AUTHORITY = re.compile(r"\b(?:draft|superseded|obsolete|deprecated|kept for history|historical|old version|previous version|"
                            r"proposed|not approved|sketch|whiteboard|brainstorm)\b", re.I)
+HISTORY = re.compile(rf"\b(?:{HISTORY_WORDS}|old version|previous version)\b", re.I)
 OCR_KINDS = ("scanned_text", "table_screenshot")
 LOGO_AREA = 120_000            # a logo copy is small; a figure of the same size as a logo is not assumed to be one
 SHAPE_WORDS = (("data_store", re.compile(r"cylinder|database|\bdb\b|drum|disk", re.I)),
@@ -239,7 +241,8 @@ def read(store, gateway, latest, ledgers, log=lambda m: None):
                      notes=data["notes"][:300])
         words = " ".join([rec.get("caption") or "", rec.get("alt") or "", data["notes"]] + data["text_lines"][:5])
         low = data["kind"] == "photo_of_whiteboard" or bool(LOW_AUTHORITY.search(words)) or data["quality"] == "poor"
-        entry["authority"] = "low" if low else "picture"
+        marked = " ".join([rec.get("caption") or "", rec.get("alt") or ""] + data["text_lines"][:3])
+        entry["authority"] = "superseded" if HISTORY.search(marked) else "low" if low else "picture"
         if data["nodes"] and data["kind"] not in OCR_KINDS + ("ui_screenshot",):
             parsed = parsed_diagram(data, rec["index"])
             if parsed["nodes"]:

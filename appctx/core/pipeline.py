@@ -53,7 +53,7 @@ def apply_authority(entities, excluded_units, index):
               if index.units.get(d["unit_id"]) and " ".join(d["quote"].split()) == " ".join(index.units[d["unit_id"]]["text"].split())}
     for unit_id in sorted(excluded_units - listed):
         unit = index.units.get(unit_id)
-        if unit is None or unit["kind"] == "heading" or unit["origin"] not in ("body", "table_cell", "text_box"):
+        if unit is None or unit["kind"] == "heading" or unit["origin"] not in ("body", "table_cell", "text_box", "image_ocr"):
             continue
         dropped.append({"entity": "Excluded text", "type": "text", "field": "not extracted", "value": None,
                         "artifact_id": index.artifact_of(unit_id), "unit_id": unit_id, "quote": unit["text"]})

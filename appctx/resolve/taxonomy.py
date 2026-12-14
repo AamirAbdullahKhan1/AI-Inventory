@@ -22,7 +22,7 @@ CATEGORY_LISTS = {"component": "component_categories", "data_store": "data_store
                   "integration": "integration_categories"}
 EXPOSURE_TYPES = ("component", "ai_component")
 INTERFACE_TYPES = ("integration", "api")
-TEXT_ORIGINS = ("body", "table_cell", "text_box")
+TEXT_ORIGINS = ("body", "table_cell", "text_box", "image_ocr")
 
 
 def config():

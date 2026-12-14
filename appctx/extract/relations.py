@@ -66,7 +66,7 @@ def candidates(doc, index, entities):
     """Units that mention at least two known entities, ignoring structural units."""
     out = []
     for unit in doc.ledger["units"]:
-        if unit["origin"] not in ("body", "text_box"):
+        if unit["origin"] not in ("body", "text_box", "image_ocr"):
             continue
         hits = [e for _, e in entities if names_in(unit, e)]
         if len(hits) >= 2:

@@ -404,7 +404,7 @@ def classify_ai(doc, index):
 
 def finish_ai_components(doc, index):
     """Every AI field that is not stated becomes an explicit `missing` claim saying what was searched."""
-    searched = len([u for u in doc.ledger["units"] if u["origin"] in ("body", "table_cell", "text_box")])
+    searched = len([u for u in doc.ledger["units"] if u["origin"] in ("body", "table_cell", "text_box", "image_ocr")])
     for entity in doc.entities.values():
         if entity["type"] != "ai_component":
             continue

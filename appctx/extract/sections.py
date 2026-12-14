@@ -3,7 +3,8 @@ from dataclasses import dataclass, field
 
 TOKEN_BUDGET = 6000
 CHARS_PER_TOKEN = 4
-SENDABLE = {"body", "text_box", "table_cell", "footnote", "comment", "header", "footer"}
+SENDABLE = {"body", "text_box", "table_cell", "footnote", "comment", "header", "footer",
+            "image_ocr"}      # text read from a scanned page or a table screenshot
 
 
 @dataclass
@@ -80,7 +81,7 @@ def build_sections(ledger, budget_tokens=TOKEN_BUDGET, skip=frozenset()):
             close()
         path = tuple(blocks[unit["block_id"]]["heading_path"])
         heading = None
-        if path != last_path and unit["origin"] in ("body", "table_cell", "text_box"):
+        if path != last_path and unit["origin"] in ("body", "table_cell", "text_box", "image_ocr"):
             heading, last_path = path, path
         entries.append((unit, heading, label_of(unit)))
         size += cost

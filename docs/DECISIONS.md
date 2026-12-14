@@ -472,3 +472,13 @@ Found on my own output for Case 3 (its conflict list, not its key). Each fix is 
   - Case 3: recall 0.953, precision 0.931, conflicts 2/2, superseded ok. The stored run was 0.953/0.942.
   - Case 4: partial. 10 requests have no recorded answer because its sections and tables now read differently, so its
     numbers are not comparable. Its stored run was 0.964/0.848.
+
+## Round 3: two picture bugs found on the first live Case 6 run
+
+- **Text read from pictures never reached the model.** OCR units have origin `image_ocr`, which the section builder and
+  several later steps did not accept: none of Case 6's 51 OCR units were sent. Every text-origin filter now includes it
+  (sections, passes, relationships, admission, authority, taxonomy, diagram against text, excluded-text listing). The B5
+  test had checked only the coverage status; a new test checks that the units are sent and their tables read.
+- **A superseded picture still added systems.** A picture marked superseded, withdrawn, kept for history and the like (in
+  its caption, alt text or first lines) had only its connectors downgraded. Now it attaches to entities that exist
+  elsewhere and adds none. This follows "superseded content is listed, not merged"; its picture stays in coverage.

@@ -46,11 +46,14 @@ def merge_diagrams(application, ledgers, entities, relationships, names):
             if not parsed["nodes"]:
                 continue
             picture = supplied.get("picture") if supplied["format"] == "picture" else None
-            low = supplied.get("authority") == "low"
+            superseded = supplied.get("authority") == "superseded"      # history: attach to what exists, add nothing
+            low = superseded or supplied.get("authority") == "low"
             by_key, element_map, nodes, edges = {}, {}, [], []
             for node in parsed["nodes"]:
                 evidence = point(aid, node["id"], node["label"], picture)
                 entity = find_entity(entities, node["label"])
+                if entity is None and superseded:
+                    continue
                 if entity is None:
                     kind = node.get("shape_type") or "component"
                     entity = ids.new_entity(application, kind, node["label"])
@@ -139,7 +142,7 @@ def text_limits(relationships, entities, index, records):
     """A diagram connector that a document's text contradicts ('X never writes to Y') or limits ('X only reads from Y') is not
     stated by the diagram: it becomes unverified and a doc_vs_diagram conflict asks which is right. Returns the conflicts."""
     out = []
-    units = [u for u in index.units.values() if u.get("origin") in ("body", "table_cell", "text_box")]
+    units = [u for u in index.units.values() if u.get("origin") in ("body", "table_cell", "text_box", "image_ocr")]
     for key, rel in relationships.items():
         if rel.get("source") != "diagram" or rel["status"] != "stated":
             continue

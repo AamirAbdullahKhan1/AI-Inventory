@@ -62,7 +62,7 @@ def status_columns(units, blocks):
     """(block id, column, 'status'|'priority') for header cells naming a status or MoSCoW priority column."""
     out = []
     for unit in units:
-        if unit["origin"] != "table_cell":
+        if unit["origin"] not in ("table_cell", "image_ocr") or unit.get("row") is None:
             continue
         block = blocks[unit["block_id"]]
         if unit.get("row") not in block["metadata"].get("header_rows", [0]):
@@ -111,7 +111,7 @@ def analyse(index, ledger, as_of):
         text = " ".join(unit["text"].split())
         status, scope = None, None
         block = blocks[unit["block_id"]]
-        if unit["origin"] == "table_cell" and text.lower() in ("status", "document status", "doc status"):
+        if unit.get("row") is not None and unit["origin"] in ("table_cell", "image_ocr") and text.lower() in ("status", "document status", "doc status"):
             in_header = unit.get("row") in block["metadata"].get("header_rows", [])
             target = next((u for u in units if u["block_id"] == unit["block_id"] and
                            ((in_header and u.get("column") == unit.get("column") and u.get("row") == unit.get("row") + 1) or
@@ -124,7 +124,7 @@ def analyse(index, ledger, as_of):
                 pass          # a status column: every row was read above
             else:
                 status, scope, source = value, ("document" if front_matter(block, ledger) else "section"), target
-        elif unit["origin"] in ("body", "header", "footer") and len(text) < 140 and (m := STATUS_INLINE.search(text)):
+        elif unit["origin"] in ("body", "header", "footer", "image_ocr") and len(text) < 140 and (m := STATUS_INLINE.search(text)):
             status, scope, source = m["s"], "document", unit
         elif unit["kind"] == "heading" and (m := HEADING_STATUS.search(text)):
             status, scope, source = m["s"], "section", unit
@@ -134,9 +134,9 @@ def analyse(index, ledger, as_of):
             status, scope, source = m["s"], "statement", unit
         elif (m := SECTION_NOTE.search(text)):
             status, scope, source = m["s"], ("document" if m["scope"].lower() == "document" else "section"), unit
-        elif unit["origin"] in ("body", "table_cell") and NOT_CHOSEN.search(text):
+        elif unit["origin"] in ("body", "table_cell", "image_ocr") and NOT_CHOSEN.search(text):
             status, scope, source = "rejected (discussed and not approved)", "statement", unit
-        elif unit["origin"] == "body" and (m := HISTORY_NOTE.search(text)):
+        elif unit["origin"] in ("body", "image_ocr") and (m := HISTORY_NOTE.search(text)):
             # "kept for history" / "the following was superseded": the rest of this section is history, listed not merged
             status, scope, source = (m["s"] or "kept for history"), "section", unit
         if status is None:
