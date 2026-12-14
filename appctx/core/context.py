@@ -1,4 +1,5 @@
-"""Build the Application Context export from stored results, review decisions and run metadata."""
+"""Build the Application Context export from .phases import canonical
+from stored results, review decisions and run metadata."""
 import copy
 
 from ..extract import verify
@@ -98,7 +99,7 @@ def build(results, meta, reviews, app, *, mode):
            "run": {"mode": mode, "as_of": meta["as_of"], "status": meta["pipeline_status"], "usage": meta["usage"], "efficiency": meta.get("efficiency"),
                    "problems": meta["problems"], "review_reasons": meta["review_reasons"], "selfcheck": None,
                    "diff": meta.get("diff"), "limits": meta.get("limits"), "cost": meta.get("cost"),
-                   "phase": meta.get("phase"), "phase_check": meta.get("phase_check")},
+                   "phase": canonical(meta.get("phase")), "phase_check": meta.get("phase_check")},
            "sources": [{**s, "doc_type": (meta.get("doc_types") or {}).get(s["artifact_id"], {}).get("doc_type"),
                         "doc_type_source": (meta.get("doc_types") or {}).get(s["artifact_id"], {}).get("source")} for s in meta["sources"]], "coverage": meta["coverage"],
            "summary": {"counts": counts, "relationships": len(relationships), "conflicts": len(conflicts), "gaps": len(gaps),
