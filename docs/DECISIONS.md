@@ -718,3 +718,10 @@ AI fields are at or near full recall. Requirements (recall 0.55) and acceptance 
   logging flows, data policy classification of flows beyond what data entities state, client answers as facts.
 - **Scoring**: `eval` scores a `dfd` block in the answer key; its shape is in `core/evaluate_dfd.py`.
 - All of it rests on synthetic fixtures with the model off. It has not been measured on a realistic pack.
+
+## Round 6 live round (receipt: docs/receipts/round6-live.json)
+
+- Compact requests stay **off**: on Cases 1 and 2 they save roughly 36 to 39 per cent of tokens per 1,000 characters
+  but each lost one retention conflict and about 0.02 recall against the recorded normal runs. Case 8 held (6/6).
+- Cases 4, 7 and 8 no longer have unanswered requests in replay.
+- A batched run crashed on an AI component mentioned only in a neighbouring document; fixed and tested.
