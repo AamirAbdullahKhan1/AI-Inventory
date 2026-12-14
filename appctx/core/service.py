@@ -64,10 +64,17 @@ def typed_files(store, app):
 
 
 def get_phase(store, app):
-    return store.app_setting(app["id"], "phase")
+    return phases.canonical(store.app_setting(app["id"], "phase"))
+
+
+def baseline_candidate(store, app):
+    """The latest finished pre-development run, whose results a post-development run can be compared with."""
+    return next((run for run in store.runs(app["id"]) if run["status"] not in ("processing", "failed")
+                 and phases.canonical((run["meta"] or {}).get("phase")) == "pre_development"), None)
 
 
 def set_phase(store, app_name, phase):
+    phase = phases.canonical(phase)
     if phase not in phases.PHASES:
         raise ValueError(f"unknown phase '{phase}'; choose one of {', '.join(phases.PHASES)}")
     app = store.application(app_name)
@@ -91,9 +98,12 @@ def preview(store, app_name, phase=None):
     app = store.application(app_name, create=False)
     if app is None:
         raise ValueError("no such application")
-    phase = phase or get_phase(store, app) or "design"
+    phase = phase or get_phase(store, app) or "pre_development"
     files = typed_files(store, app)
     result = phases.phase_check(phase, files)
+    candidate = baseline_candidate(store, app)
+    result["baseline"] = {"run_id": candidate["id"], "finished": candidate.get("finished"),
+                          "chosen": store.app_setting(app["id"], "baseline_run") == candidate["id"]} if candidate else None
     result["files"] = [{k: f[k] for k in ("artifact_id", "filename", "revision", "role", "doc_type", "also_covers", "type_source",
                                           "confidence", "needs_confirmation", "chosen_by")} | {"reasons": f["detection"]["reasons"]}
                        for f in files]
@@ -129,7 +139,8 @@ def finalise(store, app, results, meta, mode, reviews):
 
 
 def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of=None, max_calls=None,
-        max_input_tokens=None, max_output_tokens=None, store_prompts=False, log=print, fixtures=None, run_id_holder=None, phase=None):
+        max_input_tokens=None, max_output_tokens=None, store_prompts=False, log=print, fixtures=None, run_id_holder=None, phase=None,
+        baseline=None):
     """Execute one run. Returns (run_id, export). A failure is recorded on the run, never swallowed."""
     from ..model.limits import SESSION_INPUT_LIMIT, load_limits
     app = store.application(app_name, create=False)
@@ -139,6 +150,9 @@ def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of
     chosen, notes = limits.resolve(max_calls, max_input_tokens, max_output_tokens)
     if phase:
         set_phase(store, app_name, phase)
+    if baseline is not None:          # True: compare with the latest pre-development run; False: compare with nothing
+        candidate = baseline_candidate(store, app) if baseline else None
+        store.set_app_setting(app["id"], "baseline_run", candidate["id"] if candidate else None)
     check = preview(store, app_name)
     phase_meta = {"phase": check["phase"],
                   "doc_types": {f["artifact_id"]: {"doc_type": f["doc_type"], "also_covers": f["also_covers"], "source": f["type_source"],

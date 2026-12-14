@@ -678,3 +678,10 @@ AI fields are at or near full recall. Requirements (recall 0.55) and acceptance 
 - Not built: one call for inventory and facts together. It needs a new prompt that only live runs can judge.
 - Prompt caching will not apply: the longest stable prefix (facts instructions and schema) is about 900 tokens, under
   the 1,024 needed. Padding it to reach the threshold has not been tried.
+
+## Round 6, part D: two phases
+
+- Pre-development and Post-development. Stored "design" reads as pre-development and "development" as
+  post-development; the stored value is not rewritten, and the application list says so once.
+- Each phase shows Required and Optional documents with what each adds. A missing document never blocks a run.
+- A post-development run can name the latest finished pre-development run as its baseline.

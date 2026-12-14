@@ -29,58 +29,40 @@
     "OTHER": {"label": "Other document", "title": [], "headings": [], "words": []}
   },
   "phases": {
-    "design": {
-      "label": "Design (pre-development)",
-      "description": "The application is being planned. Documents describe intent, requirements and the intended architecture.",
+    "pre_development": {
+      "label": "Pre-development",
+      "description": "The application is being planned or designed. Documents describe intent, requirements and the intended architecture.",
       "required": [
-        {"any_of": ["BRD", "PRD"], "reason": "what the application is for, who uses it and what it must do"},
-        {"any_of": ["HLD", "AS_BUILT", "DIAGRAM"], "reason": "the components, AI components and how they connect"}
+        {"any_of": ["BRD", "PRD"], "reason": "what the application is for, who uses it and what it must do: Summary, Users and roles, Requirements"},
+        {"any_of": ["HLD", "AS_BUILT", "DIAGRAM"], "reason": "the components, AI components and connections: Component inventory, End to end, Integrations"}
       ],
       "recommended": [
-        {"any_of": ["FRD"], "reason": "functions, workflows, business rules and acceptance criteria"},
-        {"any_of": ["NFR"], "reason": "performance, availability, retention and other quality targets"},
-        {"any_of": ["SECURITY_REQ"], "reason": "authentication, authorisation and other security controls"},
-        {"any_of": ["AI_RISK"], "reason": "AI purpose, limits, human approval and risk decisions"},
-        {"any_of": ["DATA_POLICY", "DPIA"], "reason": "data classification and retention"},
-        {"any_of": ["DIAGRAM"], "reason": "a supplied diagram is used as-is and checked against the text"}
-      ]
-    },
-    "development": {
-      "label": "Development",
-      "description": "The application is being built. Documents describe the detailed design and the interfaces.",
-      "required": [
-        {"any_of": ["HLD", "AS_BUILT"], "reason": "the components, AI components and how they connect"},
-        {"any_of": ["LLD"], "reason": "interfaces, payloads, configuration and error handling"},
-        {"any_of": ["API_SPEC"], "reason": "every endpoint with its authentication and data"}
-      ],
-      "recommended": [
-        {"any_of": ["DATA_MODEL"], "reason": "the data entities and their fields"},
-        {"any_of": ["ADR"], "reason": "design decisions and their reasons"},
-        {"any_of": ["DEPLOYMENT"], "reason": "where each component runs and the network zones"},
-        {"any_of": ["AGENT_SPEC"], "reason": "AI agents, their tools, prompts and guardrails"},
-        {"any_of": ["MODEL_CARD"], "reason": "the models used and their limits"},
-        {"any_of": ["BRD", "PRD", "FRD"], "reason": "requirements and users from the design phase"},
-        {"any_of": ["NFR", "SECURITY_REQ"], "reason": "quality and security requirements"},
-        {"any_of": ["TEST_PLAN"], "reason": "what will be tested"}
+        {"any_of": ["FRD"], "reason": "functions, workflows, rules and acceptance criteria: End to end"},
+        {"any_of": ["NFR"], "reason": "performance, availability and retention targets: Security, compliance and non-functional requirements"},
+        {"any_of": ["SECURITY_REQ"], "reason": "authentication and access controls: Security requirements and Security observations"},
+        {"any_of": ["AI_RISK", "AGENT_SPEC"], "reason": "AI purpose, limits, tools, prompts and human approval: Component inventory and Security observations"},
+        {"any_of": ["DATA_POLICY", "DPIA"], "reason": "data classification and retention: Data"},
+        {"any_of": ["ADR"], "reason": "design decisions and their reasons: Component inventory and Open questions"}
       ]
     },
     "post_development": {
-      "label": "Post-development (built and deployed)",
-      "description": "The application is built or live. Documents describe what was actually deployed and how it is operated.",
+      "label": "Post-development",
+      "description": "The application is built or live. Documents describe what was actually built, deployed and operated.",
       "required": [
-        {"any_of": ["AS_BUILT", "HLD"], "reason": "the architecture as it was actually built"},
-        {"any_of": ["DEPLOYMENT"], "reason": "where each component runs, network zones and exposure"},
-        {"any_of": ["API_SPEC"], "reason": "every endpoint with its authentication and data"}
+        {"any_of": ["AS_BUILT", "HLD"], "reason": "the architecture as built: Component inventory, End to end and the data flow diagram"},
+        {"any_of": ["DEPLOYMENT"], "reason": "where each part runs, network zones and exposure: Integrations and the trust boundaries of the data flow diagram"},
+        {"any_of": ["API_SPEC"], "reason": "every endpoint with its authentication and data: Integrations, Data and Security observations"}
       ],
       "recommended": [
-        {"any_of": ["RUNBOOK"], "reason": "how the application is operated"},
-        {"any_of": ["PENTEST"], "reason": "security findings already known"},
-        {"any_of": ["DPIA"], "reason": "personal data processing and its risks"},
-        {"any_of": ["LOGGING"], "reason": "logging, audit and monitoring controls"},
-        {"any_of": ["IR_PLAN"], "reason": "incident response"},
-        {"any_of": ["SBOM"], "reason": "third-party packages and AI libraries"},
-        {"any_of": ["AI_EVAL"], "reason": "how the AI components were evaluated"},
-        {"any_of": ["LLD", "AGENT_SPEC"], "reason": "detailed design of components and agents"}
+        {"any_of": ["LLD"], "reason": "interfaces, configuration and error handling: Component inventory"},
+        {"any_of": ["DATA_MODEL"], "reason": "the data entities and their fields: Data"},
+        {"any_of": ["AGENT_SPEC", "MODEL_CARD", "AI_EVAL"], "reason": "agents, tools, prompts, models and their evaluation: Component inventory and Security observations"},
+        {"any_of": ["LOGGING"], "reason": "logging, audit and monitoring controls: Security observations"},
+        {"any_of": ["RUNBOOK", "IR_PLAN"], "reason": "operation and incident response: Security requirements and Open questions"},
+        {"any_of": ["PENTEST"], "reason": "findings already known: Security observations"},
+        {"any_of": ["SBOM"], "reason": "third-party packages and AI libraries: Integrations and dependencies"},
+        {"any_of": ["DPIA"], "reason": "personal data processing and its risks: Data"},
+        {"any_of": ["BRD", "PRD", "NFR"], "reason": "the pre-development requirements: Requirements, and the check of what changed"}
       ]
     }
   },

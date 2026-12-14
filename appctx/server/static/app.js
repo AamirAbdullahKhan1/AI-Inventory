@@ -5,7 +5,7 @@
 const AI_FIELDS = ["kind", "purpose", "model_or_provider", "hosting_or_region", "inputs", "data_sources", "outputs", "permitted_data",
   "data_classification", "permitted_actions", "prohibitions", "autonomy", "human_approval", "user_exposure", "failure_behaviour",
   "safeguards", "logging_and_monitoring", "owner", "undecided"];
-const state = { app: null, doc: null, tab: "summary", highlight: null, phase: "design", config: null, apps: [], dev: false,
+const state = { app: null, doc: null, tab: "summary", highlight: null, phase: "pre_development", config: null, apps: [], dev: false,
   reviewMode: sessionStorage.getItem("reviewMode") === "1" };
 
 const $ = (id) => document.getElementById(id);
@@ -65,6 +65,13 @@ async function renderApps() {
   state.apps = rows;
   if (!state.config) state.config = await api("GET", "phases");
   const phaseLabel = (p) => (state.config.phases[p] || {}).label || "Phase not chosen";
+  const renamed = rows.filter((r) => r.phase_was);
+  if (renamed.length && !localStorage.getItem("phase-mapping-shown")) {
+    localStorage.setItem("phase-mapping-shown", "1");
+    $("app-cards").before(el("p", { class: "card", role: "status" },
+      "There are now two phases. Applications marked Design are Pre-development, and those marked Development are Post-development: ",
+      renamed.map((r) => `${r.name} (${r.phase_was} → ${phaseLabel(r.phase)})`).join(", "), "."));
+  }
   fill($("app-cards"), rows.length ? rows.map((r) => el("article", { class: "app-card" },
     el("h2", null, r.name),
     el("p", { class: "muted" }, phaseLabel(r.phase)),
@@ -84,14 +91,14 @@ async function openWizard(name) {
   if (!state.apps.length) state.apps = await api("GET", "applications");
   if (name !== wiz.name || !wiz.started) {
     const row = state.apps.find((a) => a.name === name);
-    Object.assign(wiz, { step: 0, name: name || "", phase: (row && row.phase) || null, preview: null, running: false, started: true, estimate: null });
+    Object.assign(wiz, { step: 0, name: name || "", phase: (row && row.phase) || null, preview: null, running: false, started: true, estimate: null, useBaseline: false });
     if (row) await refreshWizardPreview();
   }
   renderStep();
 }
 function appExists() { return state.apps.some((a) => a.name === wiz.name); }
 async function refreshWizardPreview() {
-  wiz.preview = appExists() ? await api("GET", `applications/${enc(wiz.name)}/preview?phase=${enc(wiz.phase || "design")}`).catch(() => null) : null;
+  wiz.preview = appExists() ? await api("GET", `applications/${enc(wiz.name)}/preview?phase=${enc(wiz.phase || "pre_development")}`).catch(() => null) : null;
 }
 function renderStep() {
   fill($("stepper"), STEPS.map((label, i) => el("li", { class: i === wiz.step ? "current" : i < wiz.step ? "done" : "", "aria-current": i === wiz.step ? "step" : null },
@@ -134,7 +141,7 @@ function stepPhase(body) {
 
 function stepDocuments(body) {
   const input = el("input", { type: "file", id: "wiz-files", multiple: true, class: "visually-hidden", tabindex: "-1", "aria-hidden": "true",
-    accept: ".docx,.pdf,.md,.txt,.mmd,.drawio,.xml,.png,.jpg,.jpeg,.svg" });
+    accept: ".docx,.pdf,.md,.txt,.yaml,.yml,.json,.mmd,.drawio,.xml,.png,.jpg,.jpeg,.svg" });
   const status = el("p", { class: "muted", role: "status" });
   const zone = el("div", { class: "drop", tabindex: "0", role: "button", "aria-label": "Add documents: drop files here or press Enter to choose them" },
     el("strong", null, "Drop documents here"), el("span", null, "or"), el("span", { class: "button" }, "Choose files"),
@@ -152,12 +159,16 @@ function stepDocuments(body) {
       el("span", null, el("strong", null, g.any_of.map((c) => state.config.doc_types[c]).join(" or ")), " ", el("span", { class: "muted" }, "– " + g.reason)));
   });
   const files = p ? p.files : [];
+  const baseline = p && p.baseline && wiz.phase === "post_development" ? el("label", { class: "field" },
+    el("input", { type: "checkbox", checked: wiz.useBaseline, onchange: (e) => { wiz.useBaseline = e.target.checked; } }),
+    " Use the pre-development results as the baseline and report what changed") : null;
   put(body, el("h2", null, "Add the documents you have"), zone, input, status,
     files.length ? el("div", null, el("h3", null, `${files.length} file(s) added`), el("ul", { class: "plain" }, files.map((f) => el("li", null, f.filename)))) : null,
-    el("h3", null, "Needed for this phase"),
+    el("h3", null, "Required"),
     el("ul", { class: "needed" }, groups(spec.required, p ? p.required : [])),
-    el("details", null, el("summary", null, `Show ${spec.recommended.length} more that improve the result`),
-      el("ul", { class: "needed" }, groups(spec.recommended, p ? p.recommended : []))),
+    el("h3", null, "Optional"),
+    el("ul", { class: "needed" }, groups(spec.recommended, p ? p.recommended : [])),
+    baseline,
     el("p", { class: "muted" }, "A missing document never blocks the analysis. The parts of the report that depend on it will say what is missing."));
 }
 async function addFiles(files, status) {
@@ -283,6 +294,7 @@ async function run(go, progress, limitBoxes, keep) {
   try {
     const live = wiz.mode === "live";
     const started = await api("POST", `applications/${enc(wiz.name)}/runs`, { mode: wiz.mode, phase: wiz.phase, live_consent: $("wiz-consent").checked,
+      use_baseline: wiz.phase === "post_development" ? Boolean(wiz.useBaseline) : undefined,
       store_prompts: keep.checked, max_calls: live ? Number(limitBoxes.calls.value) || undefined : undefined,
       max_input_tokens: live ? Number(limitBoxes.input_tokens.value) || undefined : undefined,
       max_output_tokens: live ? Number(limitBoxes.output_tokens.value) || undefined : undefined });
@@ -417,7 +429,8 @@ const value = (entity, field) => { const c = (entity.claims[field] || [])[0]; re
 function summary(panel) {
   const d = state.doc, run = d.run, counts = d.summary.counts;
   const tile = (n, label, href) => el("a", { class: "count", href: `#/app/${enc(state.app)}/${href}` }, el("b", null, n), label);
-  const phase = run.phase && state.config ? (state.config.phases[run.phase] || {}).label : null;
+  const key = state.config ? (state.config.legacy_phases || {})[run.phase] || run.phase : null;
+  const phase = run.phase && state.config ? (state.config.phases[key] || {}).label : null;
   put(panel,
     el("p", { class: "lead" }, `${state.app}${phase ? ", " + phase.toLowerCase() : ""}. Analysed ${run.as_of} from ${d.sources.length} file(s). `,
       badge(STATUS_WORDS[run.status] || run.status, run.status === "failed" ? "missing" : run.status === "complete" ? "stated" : "inferred", true)),
@@ -464,7 +477,7 @@ function technicalView(panel) {
       el("button", { type: "button", class: "danger", onclick: deleteApp }, "Delete this application")),
     el("h3", null, "Last run"),
     table(["Item", "Value"], [
-      ["Status", run.status], ["Mode", run.mode], ["Phase", run.phase || "not set"], ["As of", run.as_of],
+      ["Status", run.status], ["Mode", run.mode], ["Phase", (state.config && state.config.phases[(state.config.legacy_phases || {})[run.phase] || run.phase] || {}).label || "not set"], ["As of", run.as_of],
       ["Model calls", `${run.usage.calls} (live ${run.usage.live_calls}, from cache ${run.usage.cached_calls}, scripted ${run.usage.fake_calls})`],
       ["Tokens", `input ${run.usage.prompt_tokens.toLocaleString()}, output ${run.usage.completion_tokens.toLocaleString()}, cached input ${run.usage.cached_tokens.toLocaleString()}`],
       ["Estimated cost", run.cost !== null && run.cost !== undefined ? String(run.cost) : "no prices set"],

@@ -31,7 +31,8 @@ def parser():
     limits(run)
     run.add_argument("--store-prompts", action="store_true", help="keep full prompts in the cache (default: response only)")
     run.add_argument("--out", help="also write app-context.json here")
-    run.add_argument("--phase", choices=PHASES, help="design, development or post_development (default: the application's stored phase, else design)")
+    run.add_argument("--phase", choices=PHASES, help="pre_development or post_development (default: the application's stored phase, else pre_development)")
+    run.add_argument("--baseline", action="store_true", default=None, help="compare with the latest pre-development run")
 
     for name, text in (("export", "write app-context.json"), ("selfcheck", "verify the latest export"),):
         item = sub.add_parser(name, help=text)
@@ -152,7 +153,8 @@ def run_and_report(store, args, name):
     _, doc = service.run(store, name, args.mode, data_dir=args.data_dir, consent=args.live_consent,
                          as_of=date.fromisoformat(args.as_of) if args.as_of else None, max_calls=args.max_calls,
                          max_input_tokens=args.max_input_tokens, max_output_tokens=args.max_output_tokens,
-                         store_prompts=args.store_prompts, fixtures=args.fixtures, phase=getattr(args, "phase", None))
+                         store_prompts=args.store_prompts, fixtures=args.fixtures, phase=getattr(args, "phase", None),
+                         baseline=getattr(args, "baseline", None))
     summary(doc)
     return doc
 

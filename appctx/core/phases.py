@@ -9,9 +9,14 @@ from pathlib import Path
 import re
 
 CONFIG = Path(__file__).resolve().parents[2] / "config" / "phases.json"
-PHASES = ("design", "development", "post_development")
+PHASES = ("pre_development", "post_development")
+LEGACY_PHASES = {"design": "pre_development", "development": "post_development"}       # stored by earlier versions
 TYPE_CODE = re.compile(r"(?<![A-Za-z])(BRD|PRD|FRD|NFR|HLD|LLD|ADR|SBOM|DPIA|ERD)(?![A-Za-z])")
 CODE_TYPE = {"ERD": "DATA_MODEL"}
+
+
+def canonical(phase):
+    return LEGACY_PHASES.get(phase, phase)
 
 
 def load_config(path=CONFIG):
@@ -122,6 +127,7 @@ def classify(ledger, filename=None, config=None):
 def phase_check(phase, files, config=None):
     """files: [{filename, doc_type, also_covers}]. What the phase needs, what is there, and what each output section can expect."""
     config = config or load_config()
+    phase = canonical(phase)
     if phase not in config["phases"]:
         raise ValueError(f"unknown phase '{phase}'; choose one of {', '.join(config['phases'])}")
     spec = config["phases"][phase]

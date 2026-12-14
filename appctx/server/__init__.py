@@ -128,7 +128,8 @@ def make_handler(data_dir, port, dev=False):
             if method == "GET" and parts == ["phases"]:
                 from ..core.phases import load_config
                 config = load_config()
-                return self.json(200, {"phases": config["phases"], "sections": config["sections"],
+                from ..core.phases import LEGACY_PHASES
+                return self.json(200, {"phases": config["phases"], "sections": config["sections"], "legacy_phases": LEGACY_PHASES,
                                        "doc_types": {c: t["label"] for c, t in config["doc_types"].items()}})
             if method == "POST" and parts == ["phase"]:
                 payload = json.loads(self.body(100_000) or b"{}")
@@ -144,6 +145,8 @@ def make_handler(data_dir, port, dev=False):
                     done = store.latest_run(app["id"])
                     rows.append({"name": app["name"], "latest_run": run["id"] if run else None, "status": run["status"] if run else None,
                                  "phase": service.get_phase(store, app), "has_results": done is not None,
+                                 "phase_was": store.app_setting(app["id"], "phase")
+                                 if store.app_setting(app["id"], "phase") != service.get_phase(store, app) else None,
                                  "last_run_at": (run.get("finished") or run.get("started")) if run else None})
                 return self.json(200, rows)
             if method == "POST" and parts == ["upload"]:
@@ -242,7 +245,7 @@ def make_handler(data_dir, port, dev=False):
 
         def start(self, app, payload):
             mode = payload.get("mode", "fake")
-            if payload.get("phase") is not None and payload["phase"] not in ("design", "development", "post_development"):
+            if payload.get("phase") is not None and payload["phase"] not in ("pre_development", "post_development"):
                 raise Problem(400, "unknown phase")
             if mode == "live" and payload.get("live_consent") is not True:
                 raise Problem(400, "live mode needs the consent box ticked")
@@ -260,7 +263,8 @@ def make_handler(data_dir, port, dev=False):
                     run_id, _ = service.run(store, app["name"], mode, data_dir=data_dir, consent=payload.get("live_consent") is True,
                                             store_prompts=bool(payload.get("store_prompts")), run_id_holder=holder,
                                             max_calls=payload.get("max_calls"), max_input_tokens=payload.get("max_input_tokens"),
-                                            max_output_tokens=payload.get("max_output_tokens"), phase=payload.get("phase"))
+                                            max_output_tokens=payload.get("max_output_tokens"), phase=payload.get("phase"),
+                                            baseline=payload.get("use_baseline"))
                 except Exception:
                     pass       # the failure is already recorded on the run
                 finally:
