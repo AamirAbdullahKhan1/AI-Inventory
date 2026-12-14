@@ -293,7 +293,8 @@ class ReplayProvider:
     def __init__(self, cache, deployment):
         import os
         self.cache, self.deployment = cache, deployment
-        self.vision = os.environ.get("AZURE_OPENAI_VISION_DEPLOYMENT", "")
+        vision = os.environ.get("AZURE_OPENAI_VISION_DEPLOYMENT", "")
+        self.vision = "" if vision == "main" else vision
 
     def complete(self, request):
         deployment, variant = route(request, self.deployment, self.vision, effort_variant())

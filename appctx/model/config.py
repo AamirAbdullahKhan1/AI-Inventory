@@ -48,6 +48,8 @@ def load_config(root=None, env_file=None):
     if path.is_file():
         for key, value in parse_env_file(path).items():
             values.setdefault(key, value)
+    if os.environ.get(NAMES[7]) == "main":      # set to 'main' to read pictures with the main deployment for one run
+        values[NAMES[7]] = ""
     def whole(name, default):
         try:
             return max(1, int(values.get(name, "")))
