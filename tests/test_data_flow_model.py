@@ -59,6 +59,13 @@ def test_crossing_flows_without_authentication_are_the_first_questions():
     assert result["gaps"][0]["check"] == "crossing_authentication" and result["gaps"][0]["rank"] == 1
 
 
+def test_the_callers_own_https_setting_does_not_encrypt_its_database_connection():
+    api = part("component", "Claims API", encryption="HTTPS only")
+    store = part("data_store", "Claims database")
+    result = build([rel(api, "writes_to", store)], components=[api], data_stores=[store])
+    assert named(result)[("Claims API", "Claims database")]["encryption"] is None
+
+
 def test_an_ai_component_gets_its_own_view_and_an_unapproved_tool_is_a_question():
     user, agent = part("actor", "Clerk"), part("ai_component", "Triage agent", model_or_provider="gpt-4o")
     tool = part("component", "Payment tool")

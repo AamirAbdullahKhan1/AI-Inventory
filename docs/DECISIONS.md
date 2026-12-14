@@ -699,3 +699,22 @@ AI fields are at or near full recall. Requirements (recall 0.55) and acceptance 
 - Fixed on the way: a run without a required document failed its own self-check.
 - Not tested on a realistic pack or with a model: everything here rests on synthetic fixtures. The other session's
   Case 9 is the first real check.
+
+## Post-development, built to POST-DEV-DFD-CONCEPT (replaces the first part E above where they differ)
+
+- **Eleven sections**: Tech Stack is section 3.
+- **Read by rule, no model call**: OpenAPI, AsyncAPI, Terraform plan or state JSON, ARM templates, Kubernetes
+  manifests, CycloneDX and SPDX. Resource types are mapped in `config/infrastructure.json`; others are counted in the
+  run log and left out. Bicep source and resource-inventory CSV are not read. Postman collections are not read.
+- **One model, many views**: flows carry status, data, classification, protocol, authentication, encryption, boundary
+  and AI role. Inference uses four named rules (`diagrams/dataflow.py`, `RULES`), each needing exactly one candidate.
+  A failed completeness check draws a red dotted flow to "Not stated" and asks a question in section 11.
+- **Encryption** of a flow is the accepting side's stated setting, or TLS named by the protocol. A caller's own
+  "HTTPS only" says nothing about its outbound connections.
+- **Authority**: in post-development, claims from infrastructure files outrank specifications, then deployment or
+  as-built design, runbook, LLD, HLD.
+- **Views**: context, system, one per AI component. Folding views over about 25 nodes is not built.
+- **Section 9**: fixed rules over the graph plus drift. Not built: administrator paths that appear only in a runbook,
+  logging flows, data policy classification of flows beyond what data entities state, client answers as facts.
+- **Scoring**: `eval` scores a `dfd` block in the answer key; its shape is in `core/evaluate_dfd.py`.
+- All of it rests on synthetic fixtures with the model off. It has not been measured on a realistic pack.

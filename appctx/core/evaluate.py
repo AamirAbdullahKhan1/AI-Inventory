@@ -26,6 +26,7 @@ from pathlib import Path
 from . import ids
 from .context import SECTION_ORDER
 from .vocab import SECTION_OF
+from . import evaluate_dfd
 
 TYPE_SECTIONS = ("component", "data_store", "integration", "ai_component", "actor", "data_entity", "feature", "workflow")
 REPORT_SECTIONS = TYPE_SECTIONS + ("requirements", "acceptance_criteria", "business_rules", "relationships", "conflicts", "gaps",
@@ -315,6 +316,8 @@ def run_eval(doc, expected):
     report["checks"] = checks
     report["totals"] = totals(report)
     report["efficiency"] = (doc.get("run") or {}).get("efficiency")
+    if expected.get("dfd"):
+        report["dfd"] = evaluate_dfd.score(doc, expected["dfd"], canon)
     return report
 
 
@@ -421,6 +424,9 @@ def format_report(report):
     t = report["totals"]
     lines.append(f"{'TOTAL':<24}{t['expected']:>9}{t['found']:>7}{t['correct']:>8}{t['precision']:>10}{t['lenient_precision']:>8}{t['recall']:>8}")
     lines.append("")
+    if report.get("dfd"):
+        lines.append(evaluate_dfd.format_dfd(report["dfd"]))
+        lines.append("")
     lines.append("Requirement fields: " + ", ".join(f"{f} {v['correct']}/{v['keyed']}" for f, v in report["requirement_fields"].items() if v["keyed"]))
     lines.append("")
     for name in REPORT_SECTIONS:

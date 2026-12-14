@@ -18,6 +18,7 @@ FROM_TARGET = ("reads_from", "retrieves_from")                               # t
 ONE_WAY = ("sends_data_to", "writes_to", "approves")
 UNPLACED, PEOPLE, THIRD = "Unplaced (zone not stated)", "Users (outside the application)", "Third-party services"
 UNKNOWN = "unknown"                                                          # the other end of a missing flow
+NOT_SAID = "Other end not stated"
 
 RULES = {
     "user_reaches_front_end": "A user role with no stated entry point reaches the application's only front end.",
@@ -45,7 +46,8 @@ def words(entity):
 
 
 def evidence_of(entity):
-    return [p for claims in entity["claims"].values() for c in claims[:1] for p in c["evidence"]][:1]
+    fields = ["name"] + sorted(entity["claims"])          # the same quote however the claims were stored
+    return [p for field in fields for c in entity["claims"].get(field, [])[:1] for p in c["evidence"]][:1]
 
 
 def only(items):
@@ -208,8 +210,9 @@ class Model:
             self.encryption(f)
 
     def encryption(self, f):
-        stated = [known(self.entities[i], "encryption") for i in (f["to"], f["from"]) if i in self.entities]
-        stated = [s[0] for s in stated if s]
+        # the setting of the side that accepts the connection; the other side's "HTTPS only" says nothing about it
+        server = f["_called"] or next((i for i in (f["to"], f["from"]) if self.nodes[i]["kind"] == "store"), f["to"])
+        stated = known(self.entities[server], "encryption") if server in self.entities else None
         if stated:
             f["encryption"] = stated[0]
         elif f["protocol"] and TLS.search(f["protocol"]):
@@ -221,7 +224,7 @@ class Model:
                           "missing": question, "ref": ref})
 
     def missing_flow(self, source, target, check, rank, node, question, data=()):
-        self.nodes.setdefault(UNKNOWN, {"id": UNKNOWN, "name": "Not stated", "kind": "unknown", "ai": False, "zone": UNPLACED,
+        self.nodes.setdefault(UNKNOWN, {"id": UNKNOWN, "name": "Not stated", "kind": "unknown", "ai": False, "zone": NOT_SAID,
                                         "zone_basis": "unplaced", "ref": None, "exposure": None, "evidence": []})
         f = self.flow(source, target, "calls", "missing", [], ref=node["ref"])
         f["data"] |= set(data)
@@ -327,8 +330,8 @@ class Model:
 def zone_rank(zone):
     """Left to right: the Internet and users, the edge, the application, data, third parties, then what is unplaced."""
     z = zone.casefold()
-    if zone == UNPLACED:
-        return 6
+    if zone in (UNPLACED, NOT_SAID):
+        return 6 if zone == UNPLACED else 7
     if zone == PEOPLE or "internet" in z:
         return 0
     if re.search(r"public|dmz|edge|front|gateway", z):

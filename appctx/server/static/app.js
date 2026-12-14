@@ -887,7 +887,7 @@ function observationsView(panel) {
   if (drift.length) put(panel, el("h3", null, `Changes since the pre-development baseline (${drift.length})`), driftList(drift));
 }
 function driftList(drift) {
-  return el("ul", { class: "plain" }, drift.map((o) => el("li", null, badge(o.change, "muted"), ` ${o.what.replace(/_/g, " ")}: ${o.subject}`,
+  return el("ul", { class: "plain" }, drift.map((o) => el("li", null, badge(o.change, "muted"), ` ${o.what.replace(/_/g, " ")}: ${o.what === "relationship" ? o.subject.replace(/_/g, " ") : o.subject}`,
     o.field ? ` (${o.field.replace(/_/g, " ")}: ${o.before} → ${o.after})` : "")));
 }
 async function coverageView(panel) {

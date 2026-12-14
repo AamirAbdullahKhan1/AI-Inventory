@@ -221,7 +221,7 @@ class Store:
         return stale
 
     # run results -------------------------------------------------------------------------------------------
-    LISTS = ("glossary", "unattached_facts")      # whole lists kept per run (older runs simply have none)
+    LISTS = ("glossary", "unattached_facts", "libraries")      # whole lists kept per run (older runs simply have none)
 
     def save_results(self, run_id, app_id, results):
         with self.write() as db:

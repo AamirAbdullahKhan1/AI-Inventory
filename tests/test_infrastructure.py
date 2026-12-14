@@ -82,6 +82,8 @@ def run(tmp_path, files):
     service.ingest(store, "Fares", files)
     _, doc = service.run(store, "Fares", "off", phase="post_development", data_dir=tmp_path, log=lambda m: None)
     assert not doc["run"]["selfcheck"]["failures"]
+    again = service.current_export(store, "Fares")                  # what a reopened application shows
+    assert again["libraries"] == doc["libraries"] and again["data_flow"] == doc["data_flow"]
     return doc
 
 
