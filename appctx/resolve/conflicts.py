@@ -212,16 +212,18 @@ def conflicts(entities, index):
 
 
 DESIGN_DOCS = {"HLD", "LLD", "ADR", "DEPLOYMENT", "API_SPEC", "AGENT_SPEC", "MODEL_CARD", "DATA_MODEL"}
-_TIME = r"(?P<v>\d+(?:\.\d+)?)\s*(?P<u>ms|milliseconds?|seconds?|s|minutes?|hours?|days?)\b"
+_TIME = r"(?P<v>\d+(?:\.\d+)?)\s*(?P<u>ms|milliseconds?|seconds?|s|minutes?|min|hours?|h|days?)\b"
 MEASURES = {      # measure -> (patterns in a design statement, True when a higher figure is better)
     "availability": ((r"(?P<v>\d{2,3}(?:\.\d+)?)\s*%\s*(?:\w+\s+){0,2}?(?:availability|uptime|available)",
                       r"(?:availability|uptime)\b[^.\d]{0,40}?(?P<v>\d{2,3}(?:\.\d+)?)\s*%"), True),
     "rpo": ((r"(?:\bRPO\b|recovery point)[^.\d]{0,40}?" + _TIME, _TIME + r"\s+(?:\bRPO\b|recovery point)"), False),
-    "rto": ((r"(?:\bRTO\b|recovery time)[^.\d]{0,40}?" + _TIME, _TIME + r"\s+(?:\bRTO\b|recovery time)"), False),
+    "rto": ((r"(?:\bRTO\b|recovery time)[^.\d]{0,40}?" + _TIME, _TIME + r"\s+(?:\bRTO\b|recovery time)",
+            r"\b(?:restored|recovered|brought back(?: online)?|back online|running again)\b[^.\d]{0,40}?\bwithin\s+(?:about\s+)?" + _TIME), False),
     "response time": ((r"(?:response|reply) time\b[^.\d]{0,40}?" + _TIME,), False),
 }
 SECONDS = {"ms": 0.001, "millisecond": 0.001, "milliseconds": 0.001, "s": 1, "second": 1, "seconds": 1, "minute": 60, "minutes": 60,
-           "hour": 3600, "hours": 3600, "day": 86400, "days": 86400}
+           "min": 60, "h": 3600, "hour": 3600, "hours": 3600, "day": 86400, "days": 86400}
+FIELD_NAMES = {"rto": "recovery_time_objective", "rpo": "recovery_point_objective", "response time": "response_time"}
 
 
 def measure_of(name):
@@ -263,6 +265,10 @@ def target_conflicts(application, entities, index):
                 if not found:
                     continue
                 theirs = named(unit["text"])
+                prefix, _, last = unit["id"].rpartition(":")
+                if not theirs and re.search(r"\bit\b", unit["text"], re.I) and re.fullmatch(r"s[1-9]\d*", last):
+                    previous = index.units.get(f"{prefix}:s{int(last[1:]) - 1}")     # "... it is restored within 4 hours"
+                    theirs = named(previous["text"]) if previous else set()
                 if mine and not (mine & theirs) or not mine and (theirs or app not in unit["text"].casefold()):
                     continue
                 stated = float(found["v"]) * (1 if higher else SECONDS[found["u"].lower()])
@@ -271,7 +277,7 @@ def target_conflicts(application, entities, index):
                 subject = entities[sorted(mine & theirs)[0]] if mine else requirement
                 point = verify.unit_evidence(index, unit)
                 other = ids.stated(found[0], point, "rule")
-                out.append(dict(row(subject, measure, claim, other, index), _by_rule=True,
+                out.append(dict(row(subject, FIELD_NAMES.get(measure, measure), claim, other, index), _by_rule=True,
                                 entity_name=subject["name"] if mine else application))
                 break
     return out

@@ -659,3 +659,11 @@ AI fields are at or near full recall. Requirements (recall 0.55) and acceptance 
 - "or less / or more / at most" around a value set the operator; units are h, min, s, ms.
 - Words quoted from a prompt and "kept ... so that" facts are not requirements; "Store staff" type groups that only a
   requirement mentions are not actors; an unknown category beside a target column is non-functional.
+
+## Round 6, part B: relationships and conflicts
+
+- An arrow the text denies ("has no access to", "never ... directly") raises the disagreement and is no longer also
+  listed as a relationship; the drawing keeps it dashed.
+- A legend style meaning "event or approval" is an approval from a person and an event between systems.
+- "Restored within N hours" is a recovery-time statement; "it" takes the thing named in the sentence before. Recovery
+  and response-time conflicts are reported under their full field names.

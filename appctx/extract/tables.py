@@ -617,6 +617,8 @@ def cell_metric(cell, sentence=""):
         name = cues.percentile_label(cell, name) if re.search(r"\bp\d{2}\b|percentile", cell, re.I) and not name.startswith("p9") else name
     if operator is None:
         operator = ">=" if (name == "availability" or unit == "%") else "="
+    recovery = re.search(r"\bR[PT]O\b", cell)
+    name = name or (recovery[0].lower() if recovery else "")
     return cues.bounded_by({"name": name or "target", "operator": operator, "value": match["value"].replace(",", ""), "unit": unit}, cell)
 
 

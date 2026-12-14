@@ -82,6 +82,8 @@ def legend_relations(legend):
     for entry in legend:
         meaning = entry["meaning"]
         relation = relation_of(meaning)
+        if re.search(r"\bevent|\bmessage|\basync", meaning, re.I) and re.search(r"\bapprov", meaning, re.I):
+            relation = "event_or_approval"          # one style, two meanings: the arrow's start decides
         if relation == "connects_to" and re.search(r"\b(?:event|message|publish|async|notification|stream)", meaning, re.I):
             relation = "sends_data_to"
         if relation != "connects_to":

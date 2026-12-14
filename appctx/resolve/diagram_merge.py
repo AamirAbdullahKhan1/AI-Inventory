@@ -34,11 +34,15 @@ def connector_relation(edge, source, target):
     """The label's verb first; an actor's arrow is a plain connection; an unlabelled arrow into a store never means 'calls';
     only then the picture legend's meaning for the line style."""
     said = relation_of(" ".join(p for p in label_parts(edge.get("label")) if not attributes_of(p)) or None)
+    if source["type"] == "actor" and said == "connects_to" and edge.get("relation") == "event_or_approval":
+        return "approves"
     if source["type"] == "actor" and said in ("connects_to", "calls"):
         return "connects_to"
     if said != "connects_to":
         return said
     legend = edge.get("relation")
+    if legend == "event_or_approval":
+        legend = "approves" if source["type"] == "actor" else "sends_data_to"
     if legend and not (target["type"] == "data_store" and legend in ("calls", "invokes_tool")):
         return legend
     return "connects_to"
@@ -179,7 +183,8 @@ def merge_diagrams(application, ledgers, entities, relationships, names):
 
 # Said of the direct connection itself, whatever verb the arrow is drawn with.
 DIRECT = re.compile(r"\b(?:never|does not|do not|must not|cannot|can't|shall not|may not)\b[^.;]{0,60}?\bdirectly\b|"
-                    r"\bno direct (?:access|connection|link)\b|\b(?:does not|do not|never|must not|cannot) access(?:es)?\b", re.I)
+                    r"\bno direct (?:access|connection|link)\b|\b(?:does not|do not|never|must not|cannot) access(?:es)?\b|"
+                    r"\b(?:has|have|gets?|is given) no (?:direct )?access to\b", re.I)
 ONLY_VIA = re.compile(r"\bonly (?:through|via|by way of)\b", re.I)
 LIMIT = re.compile(r"\b(?:only|solely|read[- ]only|never|not|no longer|cannot|can't|must not|shall not|may not|does not|do not|is not "
                    r"allowed to|has no (?:direct )?(?:write|read)?\s*access|without (?:write|direct) access|no direct)\b", re.I)
@@ -250,12 +255,14 @@ def text_limits(relationships, entities, index, records):
                 why = f"the text limits it: '{' '.join(window.split())[:100]}'"
             _deny(out, records, key, rel, source, target, unit, index, why)
             break
+    for key in [k for k, r in relationships.items() if r.pop("contradicted", False)]:
+        del relationships[key]          # the disagreement is the finding; the arrow is not also admitted as a relationship
     return out
 
 
 def _deny(out, records, key, rel, source, target, unit, index, why):
     """The connector becomes unverified and the disagreement is raised."""
-    rel.update(status="unverified", check={"outcome": "unverified", "reasons": [
+    rel.update(status="unverified", contradicted=True, check={"outcome": "unverified", "reasons": [
         f"diagram connector contradicted or limited by the text ({why})"]})
     evidence = verify.unit_evidence(index, unit)
     diagram_point = next((p for p in rel["evidence"] if p.get("type") in ("diagram", "image")), rel["evidence"][0])
