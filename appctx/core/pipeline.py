@@ -109,7 +109,7 @@ def rank_by_source(entities, artifacts):
 
 
 def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concurrency=4, log=lambda m: None, on_gateway=None,
-                 phase=None):
+                 phase=None, set_aside=frozenset()):
     as_of = as_of or date.today()
     started = monotonic()
     gateway = Gateway(provider, budget=budget, concurrency=concurrency)
@@ -117,7 +117,7 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         on_gateway(gateway)
     notes, file_status, coverages, authority_records = [], {}, [], []
     docs, ledgers, excluded = [], [], set()
-    latest = store.latest_artifacts(app["id"])
+    latest = [i for i in store.latest_artifacts(app["id"]) if i["artifact_id"] not in set_aside]
     for item in latest:
         ledger = store.ledger(item["artifact_id"])
         ledgers.append(ledger)

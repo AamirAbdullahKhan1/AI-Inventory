@@ -725,3 +725,11 @@ AI fields are at or near full recall. Requirements (recall 0.55) and acceptance 
   but each lost one retention conflict and about 0.02 recall against the recorded normal runs. Case 8 held (6/6).
 - Cases 4, 7 and 8 no longer have unanswered requests in replay.
 - A batched run crashed on an AI component mentioned only in a neighbouring document; fixed and tested.
+
+## Pictures and the post-development baseline
+
+- A PDF picture is recorded only if a page paints it (`Do`), and the same picture once per file.
+- In a post-development run compared with a baseline, the baseline's design documents are set aside when newer files
+  describe the architecture. Requirement and policy documents still count. Without this the design was merged into what
+  was built, so nothing could show as removed or changed. This departs from the concept's "design documents rank
+  lowest": they are compared, not merged.

@@ -240,7 +240,10 @@ def pdf(data, ledger):
             xobjects = xobjects.get_object()
         except (KeyError, AttributeError, TypeError):
             xobjects = {}
+        drawn = drawn_names(page)
         for name in list(xobjects):
+            if drawn is not None and str(name).lstrip("/") not in drawn:
+                continue          # listed in resources shared by several pages, but not painted on this one
             obj = xobjects[name].get_object()
             if obj.get("/Subtype") != "/Image":
                 continue
@@ -254,7 +257,8 @@ def pdf(data, ledger):
                 rec["skip"] = "the picture's encoding cannot be read without an imaging library"
             if len(text.strip()) < 20 and len(images) == 1:
                 rec["kind_hint"] = "scanned_page"
-            found.append((rec, raw))
+            if not rec["sha256"] or rec["sha256"] not in per_hash:      # the same picture again is read once
+                found.append((rec, raw))
             if rec["sha256"]:
                 per_hash.setdefault(rec["sha256"], set()).add(number)
         vector = vector_diagram(page, text)
@@ -275,6 +279,16 @@ def pdf(data, ledger):
             blobs[index] = raw
         records.append(rec)
     return records, blobs
+
+
+def drawn_names(page):
+    """The XObject names the page's content stream paints with `Do`; None when the stream cannot be read."""
+    try:
+        content = page.get_contents()
+        stream = content.get_data() if content is not None else b""
+    except Exception:
+        return None
+    return {m.decode("latin-1") for m in re.findall(rb"/([^\s/\[\]<>()]+)\s+Do(?![A-Za-z])", stream)}
 
 
 def pdf_image_bytes(page, name, obj):

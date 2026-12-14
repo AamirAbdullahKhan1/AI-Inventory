@@ -128,6 +128,22 @@ def diff(old, new):
                               entity_signature(new_map[i]) != entity_signature(old_map[i]))}
 
 
+# requirements and policy stay in force once the application is built; designs are what it is compared against
+STILL_IN_FORCE = {"BRD", "PRD", "FRD", "NFR", "SECURITY_REQ", "AI_RISK", "DATA_POLICY", "DPIA"}
+DESCRIBES_THE_BUILD = {"AS_BUILT", "HLD", "LLD", "DEPLOYMENT"}
+
+
+def baseline_only(store, baseline_run, check):
+    """{artifact_id: filename} of the baseline's design documents, set aside when newer files describe the architecture."""
+    before = store.run(baseline_run)
+    known = set((before or {}).get("meta", {}).get("doc_types", {}))
+    newer = [f for f in check["files"] if f["artifact_id"] not in known]
+    if not any(f["doc_type"] in DESCRIBES_THE_BUILD for f in newer):
+        return {}                   # nothing newer describes the architecture: the design is all there is
+    return {f["artifact_id"]: f["filename"] for f in check["files"]
+            if f["artifact_id"] in known and f["doc_type"] not in STILL_IN_FORCE}
+
+
 def finalise(store, app, results, meta, mode, reviews):
     doc = context.build(results, meta, reviews, app, mode=mode)
     index = index_for(store, meta["sources"])
@@ -180,14 +196,18 @@ def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of
         provider = make_provider(mode, data_dir=data_dir, root=root, fixtures=fixtures, consent=consent,
                                  store_prompts=store_prompts)
         budget = Budget(chosen["calls"], chosen["input_tokens"], chosen["output_tokens"], remaining)
+        compared = store.app_setting(app["id"], "baseline_run")
+        set_aside = baseline_only(store, compared, check) if check["phase"] == "post_development" and compared else {}
+        if set_aside:
+            store.event(run_id, "compared with the design, not read again as what was built: " + ", ".join(sorted(set_aside.values())))
         results, meta = pipeline.run_pipeline(store, app, provider, run_id=run_id, as_of=as_of or date.today(), budget=budget,
+                                              set_aside=set(set_aside),
                                               log=lambda m: store.event(run_id, m), on_gateway=lambda g: holder.update(gateway=g),
                                               phase=check["phase"])
         usage = meta["usage"]
         meta["limits"] = chosen
         meta.update(phase_meta)
         meta["cost"] = limits.cost(usage["prompt_tokens"], usage["completion_tokens"]) if mode == "live" else None
-        compared = store.app_setting(app["id"], "baseline_run")
         if check["phase"] == "post_development" and compared:
             meta["baseline_run"] = compared
             meta["drift"] = drift.compare(store.load_results(compared), results)

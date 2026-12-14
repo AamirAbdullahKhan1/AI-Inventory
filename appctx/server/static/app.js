@@ -161,7 +161,7 @@ function stepDocuments(body) {
   const files = p ? p.files : [];
   const baseline = p && p.baseline && wiz.phase === "post_development" ? el("label", { class: "field" },
     el("input", { type: "checkbox", checked: wiz.useBaseline, onchange: (e) => { wiz.useBaseline = e.target.checked; } }),
-    " Use the pre-development results as the baseline and report what changed") : null;
+    " Use the pre-development results as the baseline and report what changed (earlier design documents are then compared, not read again)") : null;
   put(body, el("h2", null, "Add the documents you have"), zone, input, status,
     files.length ? el("div", null, el("h3", null, `${files.length} file(s) added`), el("ul", { class: "plain" }, files.map((f) => el("li", null, f.filename)))) : null,
     el("h3", null, "Required"),
