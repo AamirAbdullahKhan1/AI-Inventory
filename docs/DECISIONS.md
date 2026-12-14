@@ -576,3 +576,12 @@ went from 0.968 to 0.978 on the stored ledger.
 
 **Case 4 replay.** Excluding the draft section (the superseded-content fix) changes what is sent to the model, so 8
 requests have no recorded answer and the offline score is partial (recall 0.945). It needs a live run to measure.
+
+## Round 4 live round (approved; Cases 4, 5 and 7)
+
+- 55 live calls, about 112k input and 29k output tokens. Receipt: `docs/receipts/round4-live.json`.
+- Case 5 ran in a separate data folder (`data/fresh-case5`) to get the new PDF reading. Its usage is in that folder's
+  session count, not the main one.
+- **Case 7 is the first unseen measure:** recall 0.874, precision 0.655, conflicts 2 of 5, gaps 11 of 12 (37 raised),
+  picture-only 5 of 6. The superseded-content check fails, and four things that are not entities are listed as entities.
+  No rule was changed after seeing these scores.
