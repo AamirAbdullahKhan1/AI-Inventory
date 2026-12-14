@@ -447,6 +447,8 @@ def classify_ai(doc, index):
     for entity in doc.entities.values():
         if entity["type"] != "ai_component" or "kind" in entity["claims"]:
             continue
+        if "_name_unit" not in entity:          # named in another document of a batch: that document classifies it
+            continue
         unit = index.units[entity["_name_unit"]]
         cue = cues.ai_kind(unit["text"])
         if cue:

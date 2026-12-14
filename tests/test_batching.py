@@ -13,3 +13,14 @@ def test_a_shared_call_hands_each_reply_to_the_document_it_cites():
     batching.route(whole, pairs, [{"name": n, "unit": r} for n, r in cited.items()],
                    lambda doc, rows: got.setdefault(doc.aid, []).extend(row["name"] for row in rows))
     assert got == {members[0].aid: ["Gate Terminal"], members[1].aid: ["Fare Vault"]}
+
+
+def test_an_ai_component_only_mentioned_here_is_left_to_the_document_that_names_it():
+    from appctx.core import ids
+    from appctx.extract import passes
+    from helpers import doc_and_index
+    docs, index, _ = doc_and_index("The helper answers questions.")
+    shell = ids.new_entity(docs[0].application, "ai_component", "Claims helper")
+    docs[0].entities[shell["id"]] = shell
+    passes.finish(docs[0], index)
+    assert "kind" not in shell["claims"]
