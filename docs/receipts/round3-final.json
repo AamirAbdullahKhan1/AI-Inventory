@@ -1,0 +1,770 @@
+{
+ "date": "2026-12-14",
+ "approved": "live round of about 85 calls",
+ "live_calls": 64,
+ "input_tokens": 151021,
+ "output_tokens": 42364,
+ "case5": {
+  "live_calls": 31,
+  "input": 113333,
+  "output": 34685,
+  "seconds": 295,
+  "eval": {
+   "component": {
+    "expected": 9,
+    "found": 13,
+    "correct": 9,
+    "precision": 0.69,
+    "recall": 1.0
+   },
+   "data_store": {
+    "expected": 6,
+    "found": 7,
+    "correct": 6,
+    "precision": 0.86,
+    "recall": 1.0
+   },
+   "integration": {
+    "expected": 8,
+    "found": 8,
+    "correct": 8,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "ai_component": {
+    "expected": 11,
+    "found": 12,
+    "correct": 11,
+    "precision": 0.92,
+    "recall": 1.0
+   },
+   "actor": {
+    "expected": 7,
+    "found": 18,
+    "correct": 7,
+    "precision": 0.39,
+    "recall": 1.0
+   },
+   "data_entity": {
+    "expected": 8,
+    "found": 16,
+    "correct": 8,
+    "precision": 0.5,
+    "recall": 1.0
+   },
+   "feature": {
+    "expected": 9,
+    "found": 9,
+    "correct": 2,
+    "precision": 0.22,
+    "recall": 0.22
+   },
+   "workflow": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "requirements": {
+    "expected": 122,
+    "found": 142,
+    "correct": 122,
+    "precision": 0.86,
+    "recall": 1.0
+   },
+   "acceptance_criteria": {
+    "expected": 11,
+    "found": 11,
+    "correct": 11,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "business_rules": {
+    "expected": 8,
+    "found": 8,
+    "correct": 8,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "relationships": {
+    "expected": 41,
+    "found": 50,
+    "correct": 38,
+    "precision": 0.76,
+    "recall": 0.93
+   },
+   "conflicts": {
+    "expected": 5,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "recall": 0.8
+   },
+   "gaps": {
+    "expected": 10,
+    "found": 9,
+    "correct": 6,
+    "precision": 0.67,
+    "recall": 0.6
+   },
+   "ai_fields_stated": {
+    "expected": 60,
+    "found": 73,
+    "correct": 58,
+    "precision": 0.79,
+    "recall": 0.97
+   },
+   "not_entities": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "not_open_decisions": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "TOTAL": {
+    "expected": 315,
+    "found": 380,
+    "correct": 298,
+    "precision": 0.784,
+    "recall": 0.946
+   },
+   "Requirement fields": "modality 122/122, polarity 122/122, kind 117/122, metric 10/14"
+  }
+ },
+ "case6_main": {
+  "live_calls": 19,
+  "input": 22761,
+  "output": 4168,
+  "seconds": 71,
+  "eval": {
+   "component": {
+    "expected": 7,
+    "found": 10,
+    "correct": 7,
+    "precision": 0.7,
+    "recall": 1.0
+   },
+   "data_store": {
+    "expected": 3,
+    "found": 3,
+    "correct": 3,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "integration": {
+    "expected": 5,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "recall": 0.8
+   },
+   "ai_component": {
+    "expected": 4,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "actor": {
+    "expected": 4,
+    "found": 7,
+    "correct": 4,
+    "precision": 0.57,
+    "recall": 1.0
+   },
+   "data_entity": {
+    "expected": 2,
+    "found": 2,
+    "correct": 2,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "feature": {
+    "expected": 4,
+    "found": 6,
+    "correct": 4,
+    "precision": 0.67,
+    "recall": 1.0
+   },
+   "workflow": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "requirements": {
+    "expected": 26,
+    "found": 19,
+    "correct": 19,
+    "precision": 1.0,
+    "recall": 0.73
+   },
+   "acceptance_criteria": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "business_rules": {
+    "expected": 2,
+    "found": 7,
+    "correct": 0,
+    "precision": 0.0,
+    "recall": 0.0
+   },
+   "relationships": {
+    "expected": 20,
+    "found": 20,
+    "correct": 14,
+    "precision": 0.7,
+    "recall": 0.7
+   },
+   "conflicts": {
+    "expected": 3,
+    "found": 2,
+    "correct": 1,
+    "precision": 0.5,
+    "recall": 0.33
+   },
+   "gaps": {
+    "expected": 7,
+    "found": 10,
+    "correct": 5,
+    "precision": 0.5,
+    "recall": 0.71
+   },
+   "ai_fields_stated": {
+    "expected": 17,
+    "found": 16,
+    "correct": 16,
+    "precision": 1.0,
+    "recall": 0.94
+   },
+   "integration_fields_stated": {
+    "expected": 4,
+    "found": 4,
+    "correct": 0,
+    "precision": 0.0,
+    "recall": 0.0
+   },
+   "not_entities": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "TOTAL": {
+    "expected": 108,
+    "found": 114,
+    "correct": 83,
+    "precision": 0.728,
+    "recall": 0.769
+   },
+   "Requirement fields": "modality 19/19, polarity 19/19, kind 19/19",
+   "Picture-only recall": "18/31 = 0.58"
+  }
+ },
+ "case6_vision": {
+  "live_calls": 7,
+  "input": 10853,
+  "output": 1885,
+  "seconds": 16,
+  "eval": {
+   "component": {
+    "expected": 7,
+    "found": 9,
+    "correct": 7,
+    "precision": 0.78,
+    "recall": 1.0
+   },
+   "data_store": {
+    "expected": 3,
+    "found": 3,
+    "correct": 3,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "integration": {
+    "expected": 5,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "recall": 0.8
+   },
+   "ai_component": {
+    "expected": 4,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "actor": {
+    "expected": 4,
+    "found": 7,
+    "correct": 4,
+    "precision": 0.57,
+    "recall": 1.0
+   },
+   "data_entity": {
+    "expected": 2,
+    "found": 2,
+    "correct": 2,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "feature": {
+    "expected": 4,
+    "found": 6,
+    "correct": 4,
+    "precision": 0.67,
+    "recall": 1.0
+   },
+   "workflow": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "requirements": {
+    "expected": 26,
+    "found": 19,
+    "correct": 19,
+    "precision": 1.0,
+    "recall": 0.73
+   },
+   "acceptance_criteria": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "business_rules": {
+    "expected": 2,
+    "found": 7,
+    "correct": 0,
+    "precision": 0.0,
+    "recall": 0.0
+   },
+   "relationships": {
+    "expected": 20,
+    "found": 25,
+    "correct": 13,
+    "precision": 0.52,
+    "recall": 0.65
+   },
+   "conflicts": {
+    "expected": 3,
+    "found": 2,
+    "correct": 1,
+    "precision": 0.5,
+    "recall": 0.33
+   },
+   "gaps": {
+    "expected": 7,
+    "found": 10,
+    "correct": 5,
+    "precision": 0.5,
+    "recall": 0.71
+   },
+   "ai_fields_stated": {
+    "expected": 17,
+    "found": 16,
+    "correct": 16,
+    "precision": 1.0,
+    "recall": 0.94
+   },
+   "integration_fields_stated": {
+    "expected": 4,
+    "found": 4,
+    "correct": 0,
+    "precision": 0.0,
+    "recall": 0.0
+   },
+   "not_entities": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "TOTAL": {
+    "expected": 108,
+    "found": 118,
+    "correct": 82,
+    "precision": 0.695,
+    "recall": 0.759
+   },
+   "Requirement fields": "modality 19/19, polarity 19/19, kind 19/19",
+   "Picture-only recall": "18/31 = 0.58"
+  }
+ },
+ "case4": {
+  "live_calls": 7,
+  "input": 4074,
+  "output": 1626,
+  "eval": {
+   "component": {
+    "expected": 5,
+    "found": 5,
+    "correct": 5,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "data_store": {
+    "expected": 3,
+    "found": 3,
+    "correct": 3,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "integration": {
+    "expected": 3,
+    "found": 3,
+    "correct": 3,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "ai_component": {
+    "expected": 8,
+    "found": 8,
+    "correct": 8,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "actor": {
+    "expected": 4,
+    "found": 7,
+    "correct": 4,
+    "precision": 0.57,
+    "recall": 1.0
+   },
+   "data_entity": {
+    "expected": 4,
+    "found": 3,
+    "correct": 3,
+    "precision": 1.0,
+    "recall": 0.75
+   },
+   "feature": {
+    "expected": 5,
+    "found": 5,
+    "correct": 5,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "workflow": {
+    "expected": 1,
+    "found": 1,
+    "correct": 1,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "requirements": {
+    "expected": 20,
+    "found": 21,
+    "correct": 20,
+    "precision": 0.95,
+    "recall": 1.0
+   },
+   "acceptance_criteria": {
+    "expected": 0,
+    "found": 0,
+    "correct": 0,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "business_rules": {
+    "expected": 2,
+    "found": 2,
+    "correct": 2,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "relationships": {
+    "expected": 13,
+    "found": 14,
+    "correct": 12,
+    "precision": 0.86,
+    "recall": 0.92
+   },
+   "conflicts": {
+    "expected": 4,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "gaps": {
+    "expected": 17,
+    "found": 20,
+    "correct": 17,
+    "precision": 0.85,
+    "recall": 1.0
+   },
+   "ai_fields_stated": {
+    "expected": 21,
+    "found": 30,
+    "correct": 20,
+    "precision": 0.67,
+    "recall": 0.95
+   },
+   "TOTAL": {
+    "expected": 110,
+    "found": 126,
+    "correct": 107,
+    "precision": 0.849,
+    "recall": 0.973
+   },
+   "Requirement fields": "modality 10/20, polarity 12/20, kind 20/20, metric 1/3"
+  }
+ },
+ "case1": {
+  "live_calls": 0,
+  "eval": {
+   "component": {
+    "expected": 9,
+    "found": 9,
+    "correct": 9,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "data_store": {
+    "expected": 4,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "integration": {
+    "expected": 5,
+    "found": 5,
+    "correct": 5,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "ai_component": {
+    "expected": 11,
+    "found": 11,
+    "correct": 11,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "actor": {
+    "expected": 4,
+    "found": 5,
+    "correct": 4,
+    "precision": 0.8,
+    "recall": 1.0
+   },
+   "data_entity": {
+    "expected": 1,
+    "found": 1,
+    "correct": 1,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "feature": {
+    "expected": 7,
+    "found": 7,
+    "correct": 7,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "workflow": {
+    "expected": 1,
+    "found": 1,
+    "correct": 1,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "requirements": {
+    "expected": 25,
+    "found": 26,
+    "correct": 25,
+    "precision": 0.96,
+    "recall": 1.0
+   },
+   "acceptance_criteria": {
+    "expected": 2,
+    "found": 2,
+    "correct": 2,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "business_rules": {
+    "expected": 2,
+    "found": 2,
+    "correct": 2,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "relationships": {
+    "expected": 17,
+    "found": 17,
+    "correct": 16,
+    "precision": 0.94,
+    "recall": 0.94
+   },
+   "conflicts": {
+    "expected": 4,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "gaps": {
+    "expected": 15,
+    "found": 15,
+    "correct": 15,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "ai_fields_stated": {
+    "expected": 33,
+    "found": 57,
+    "correct": 31,
+    "precision": 0.54,
+    "recall": 0.94
+   },
+   "TOTAL": {
+    "expected": 140,
+    "found": 166,
+    "correct": 137,
+    "precision": 0.825,
+    "recall": 0.979
+   },
+   "Requirement fields": "modality 25/25, polarity 21/21, kind 7/7, metric 3/3"
+  }
+ },
+ "case2": {
+  "live_calls": 0,
+  "eval": {
+   "component": {
+    "expected": 5,
+    "found": 5,
+    "correct": 5,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "data_store": {
+    "expected": 5,
+    "found": 5,
+    "correct": 5,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "integration": {
+    "expected": 4,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "ai_component": {
+    "expected": 10,
+    "found": 10,
+    "correct": 10,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "actor": {
+    "expected": 4,
+    "found": 5,
+    "correct": 4,
+    "precision": 0.8,
+    "recall": 1.0
+   },
+   "data_entity": {
+    "expected": 1,
+    "found": 1,
+    "correct": 1,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "feature": {
+    "expected": 6,
+    "found": 6,
+    "correct": 6,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "workflow": {
+    "expected": 1,
+    "found": 2,
+    "correct": 1,
+    "precision": 0.5,
+    "recall": 1.0
+   },
+   "requirements": {
+    "expected": 21,
+    "found": 22,
+    "correct": 21,
+    "precision": 0.95,
+    "recall": 1.0
+   },
+   "acceptance_criteria": {
+    "expected": 2,
+    "found": 2,
+    "correct": 2,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "business_rules": {
+    "expected": 2,
+    "found": 2,
+    "correct": 2,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "relationships": {
+    "expected": 17,
+    "found": 24,
+    "correct": 17,
+    "precision": 0.71,
+    "recall": 1.0
+   },
+   "conflicts": {
+    "expected": 4,
+    "found": 4,
+    "correct": 4,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "gaps": {
+    "expected": 24,
+    "found": 26,
+    "correct": 24,
+    "precision": 0.92,
+    "recall": 1.0
+   },
+   "ai_fields_stated": {
+    "expected": 25,
+    "found": 35,
+    "correct": 24,
+    "precision": 0.69,
+    "recall": 0.96
+   },
+   "TOTAL": {
+    "expected": 131,
+    "found": 153,
+    "correct": 130,
+    "precision": 0.85,
+    "recall": 0.992
+   },
+   "Requirement fields": "modality 21/21, polarity 21/21, kind 7/7, metric 3/3"
+  }
+ }
+}

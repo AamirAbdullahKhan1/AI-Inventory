@@ -482,3 +482,25 @@ Found on my own output for Case 3 (its conflict list, not its key). Each fix is 
 - **A superseded picture still added systems.** A picture marked superseded, withdrawn, kept for history and the like (in
   its caption, alt text or first lines) had only its connectors downgraded. Now it attaches to entities that exist
   elsewhere and adds none. This follows "superseded content is listed, not merged"; its picture stays in coverage.
+
+## Round 3: live results (docs/receipts/round3-final.json)
+
+64 live calls, 151,021 input and 42,364 output tokens. Recall / strict precision:
+
+| Case | Before the round | After (live) | Conflicts | Gaps |
+|---|---|---|---|---|
+| 1 ClaimPilot | 0.979 / 0.825 | 0.979 / 0.825 | 4/4 | 15/15 |
+| 2 TalentLens | 0.985 / 0.849 | 0.992 / 0.850 | 4/4 | 24/24 |
+| 4 LoanAssist (stored run) | 0.964 / 0.848 | 0.973 / 0.849 | 3/4 to 4/4 | 17/17 |
+| 5 ShipWise | 0.641 / 0.601 (99 pages) | 0.946 / 0.784 (72 pages, new baseline) | 3/5 to 4/5 | 9/10 to 6/10 |
+| 6 PermitPal, main | 0.583 / 0.808 | 0.769 / 0.728 | 0/3 to 1/3 | 4/7 to 5/7 |
+| 6 PermitPal, vision | 0.583 / 0.808 | 0.759 / 0.695 | 1/3 | 5/7 |
+
+- Picture-only recall on Case 6: 0/31 before, 18/31 on both deployments.
+- **Recommendation: read pictures with the main deployment.** It is ahead on recall and precision. The vision deployment
+  classed the whiteboard photo as an ordinary data-flow diagram, so its connectors were stated, not unverified. Pictures
+  cost 13,178 input tokens on the main deployment and 10,853 on the vision one.
+- Open: Case 5 gaps fell (9/10 with 20 raised, to 6/10 with 9 raised), because the FRD is no longer excluded; actors are
+  the largest source of extras on Case 5 (18 found, 7 expected); features 2/9; Case 6 takes no protocol or authentication
+  from the draw.io edge labels (0/4); Case 4 still fails the superseded-content check.
+
