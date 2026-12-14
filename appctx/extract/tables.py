@@ -53,6 +53,9 @@ DECISION_HEADERS = {"issue", "open issue", "question", "open question", "decisio
 DECISION_HEADING = re.compile(r"\bopen\s+(?:issues?|questions?|decisions?|points?|items?)\b|\bdecisions\s+(?:to be made|needed|pending)\b", re.I)
 SETTLED = {"closed", "resolved", "decided", "done", "agreed"}
 SETTLED_NOTE = re.compile(r"(?<!to be )(?<!not )\b(?:decided|resolved)\s*:", re.I)
+SECTION_NUMBER = re.compile(r"^\s*(?:[A-Z]?\d+(?:\.\d+)*[.)]?|[A-Z][.)])\s+")
+CARD_AI_FIELDS = {"model_or_provider", "human_approval", "permitted_data", "permitted_actions", "prohibitions", "autonomy"}
+GENERIC_NAMES = {"entry", "value", "detail", "details", "field", "item", "description", "attribute", "property", "overview", "summary", "purpose"}
 FEATURE_ID = re.compile(r"(?:F|E|FEAT|EPIC)-?\d{1,3}", re.I)
 FEATURE_NAME_HEADERS = {"feature", "feature name", "epic", "epic name", "name", "title", "capability"}
 
@@ -324,6 +327,56 @@ class Reader:
         self.skip(grid, keep=lambda row, column: column not in read)          # names and unmapped columns still give context
         return True
 
+    def card_table(self, grid):
+        """A two-column field / entry table under a heading that names one thing: that thing's fields."""
+        c = config()
+        if len(grid.columns) != 2:
+            return False
+        left, right = grid.columns
+        fields = {row: lookup(c["field_headers"], grid.text(row, left)) for row in grid.rows}
+        path = grid.block.get("heading_path") or []
+        if not path or sum(1 for f in fields.values() if f) < 3:
+            return False
+        name = SECTION_NUMBER.sub("", path[-1]).strip()
+        parents = next((heading_type(h) for h in reversed(path[:-1]) if heading_type(h)), None)
+        ai = any(f in CARD_AI_FIELDS for f in fields.values())
+        if not name or len(name.split()) > 8 or norm(name) in GENERIC_NAMES or heading_type(name) or not (ai or parents):
+            return False
+        entity_type = "ai_component" if ai else parents
+        heading_block = next((b for b in reversed(self.doc.ledger["blocks"][:grid.block["position"]]) if b["kind"] == "heading"), None)
+        unit = next((u for u in self.doc.ledger["units"] if heading_block and u["block_id"] == heading_block["id"]), None)
+        span = verify.locate_name(unit, name) if unit is not None else None
+        if span is None:
+            return False
+        doc, index = self.doc, self.index
+        written = index.blocks[unit["block_id"]]["original_text"][span[0]:span[1]]
+        entity = retype(doc, ids.new_entity(doc.application, entity_type, written))
+        ids.add_claim(entity, "name", ids.stated(written, verify.evidence(index, unit, *span), "rule", note="from the heading of its field table"))
+        entity.setdefault("_name_unit", unit["id"])
+        if doc.aid not in entity["sources"]:
+            entity["sources"].append(doc.aid)
+        allowed, read = FIELDS.get(entity_type, ()), set()
+        for row, field in fields.items():
+            units, text = grid.units(row, right), grid.text(row, right)
+            if field == "kind" and entity_type == "ai_component" and units:
+                cue = cues.ai_kind(text)
+                if cue:
+                    ev = verify.unit_evidence(index, units[0], cue[1])
+                    if ev:
+                        entity["claims"]["kind"] = [ids.stated(cue[0], ev, "rule", basis={"cue": cue[1], "start": cue[2], "end": cue[3]})]
+                        read.add(row)
+                continue
+            if field not in allowed:
+                continue
+            if not units or not_stated(text):
+                self.missing(entity, field, grid, row, right, grid.text(row, left))
+            else:
+                self.stated(entity, field, grid, row, right)
+            self.mark(grid, row, field)
+            read.add(row)
+        self.skip(grid, keep=lambda row, column: row not in read)
+        return True
+
     def transposed_table(self, grid, heading):
         """Field names down the first column, one entity per further column."""
         c = config()
@@ -456,6 +509,12 @@ def retype(doc, entity):
 LEGEND = re.compile(r"(?<![\w-])(?P<code>[A-Z]{1,3}\d{0,2})\s*(?:=|:|means|is|–|—|-)\s*(?P<word>[A-Za-z][A-Za-z -]{2,20}?)(?=\s*(?:[,;.)]|$|\band\b))")
 
 
+def priority_of(label):
+    """'Essential' or 'P1' written in front of a statement -> must / should / may, as the same word in a priority cell."""
+    words = norm(label)
+    return lookup(config()["priority_values"], words) or (lookup(config()["priority_values"], words.split(" ")[0]) if words.endswith(("priority", "have")) else None)
+
+
 def legend_codes(ledger):
     """Codes a document defines for priorities ('P1 = mandatory, P2 = desirable'): code -> (modality, evidence)."""
     words = config()["legend_words"]
@@ -527,7 +586,7 @@ def read(doc, index):
         previous = headers
         if reader.requirement_table(grid, headers) or reader.decision_table(grid, headers, heading) \
                 or reader.feature_table(grid, headers) or reader.inventory_table(grid, headers, heading) \
-                or reader.transposed_table(grid, heading):
+                or reader.card_table(grid) or reader.transposed_table(grid, heading):
             done += 1
             doc.rule_tables.add(block["id"])
     return done

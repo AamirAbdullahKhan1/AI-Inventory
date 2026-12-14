@@ -3,7 +3,8 @@ not yet effective is excluded from the merged context and listed instead."""
 from datetime import date
 import re
 
-from ..extract import verify
+from ..extract import cues, verify
+from ..ledger import identifiers
 
 INCLUDED = {"approved", "final", "baselined", "current", "released", "accepted", "signed off", "active"}
 EXCLUDED = {"proposed", "draft", "superseded", "unapproved", "obsolete", "deprecated", "withdrawn", "retired", "rejected", "not yet effective",
@@ -57,7 +58,7 @@ def front_matter(block, ledger):
     return tables_before < FRONT_TABLES and position <= max(10, len(blocks) // 5)
 
 
-WONT = re.compile(r"^\W*(?:won'?t|will not|wont)(?:\s+have)?\b", re.I)
+WONT = re.compile(r"^\W*(?:(?:won'?t|will not|wont)(?:\s+have)?\b|out of scope\b|not in (?:this )?(?:release|scope)\b|deferred\b|de-?scoped\b)", re.I)
 STATUS_HEADER = re.compile(r"^(?:(?:document|doc|requirement|req\.?|item|row)\s+)?status$", re.I)
 PRIORITY_HEADER = re.compile(r"^(?:moscow(?:\s+priority)?|priority(?:\s*\(moscow\))?)$", re.I)
 
@@ -115,6 +116,17 @@ def analyse(index, ledger, as_of):
         text = " ".join(unit["text"].split())
         status, scope = None, None
         block = blocks[unit["block_id"]]
+        label = cues.inline_label(text) if unit.get("row") is None and unit["kind"] != "heading" else None
+        if label and cues.not_in_force(label[0]):
+            # the label heads one statement: the rest of its paragraph, up to the next identifier, goes with it
+            records.append({"artifact_id": aid, "filename": artifact["filename"], "scope": "statement", "section": None,
+                            "status": label[0].lower(), "effect": "excluded", "evidence": verify.unit_evidence(index, unit)})
+            excluded.add(unit["id"])
+            for other in units[number + 1:]:
+                if other["block_id"] != unit["block_id"] or identifiers.leading(other["text"]):
+                    break
+                excluded.add(other["id"])
+            continue
         if unit.get("row") is not None and unit["origin"] in ("table_cell", "image_ocr") and text.lower() in ("status", "document status", "doc status"):
             in_header = unit.get("row") in block["metadata"].get("header_rows", [])
             target = next((u for u in units if u["block_id"] == unit["block_id"] and

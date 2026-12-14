@@ -585,3 +585,16 @@ requests have no recorded answer and the offline score is partial (recall 0.945)
 - **Case 7 is the first unseen measure:** recall 0.874, precision 0.655, conflicts 2 of 5, gaps 11 of 12 (37 raised),
   picture-only 5 of 6. The superseded-content check fails, and four things that are not entities are listed as entities.
   No rule was changed after seeing these scores.
+
+## Round 5, C1-C3: statements and field cards (general faults found from the Case 7 results)
+
+- **C1.** An identifier with only a bracketed label or short title is not a sentence; it joins the statement it introduces.
+- **C2.** A label in front of a statement ("(Withdrawn)", "[Deleted]", "Status: Withdrawn") excludes that statement and the
+  rest of its paragraph. A priority label (Essential, High, P1 ...) decides modality, as a priority cell does. Priority
+  columns saying out of scope or deferred are listed, not merged.
+- **C3.** A two-column field/entry table under a heading that names one thing gives that thing's fields. A column title
+  ("Entry", "Value") is never an entity.
+- **Rules first.** In a requirements document, a statement under its own ID with a modal word or priority label is read
+  by rule, whether or not the model proposed it.
+- **Replay.** Joined lead-ins and card tables change some requests, so Case 7 has 12 without a recorded answer. Its
+  offline figures are partial until a live run.

@@ -210,3 +210,23 @@ RULE = re.compile(r"^\W*(?:if|when|whenever|where|unless)\b(?P<cond>.+?),\s*(?:t
 def business_rule(text):
     match = RULE.match(text.strip())
     return (match["cond"].strip(), match["out"].strip()) if match else None
+
+
+# A label written at the start of a statement: "XX-01 (Withdrawn).", "[Deleted]", "XX-02 - Deferred.", "Status: Withdrawn".
+_LEAD = r"^\s*(?:(?:[-*+•]|\d+[.)])\s+)?\**\s*(?:\[?[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d{1,5}(?:[-.]\d{1,4})?\]?)?\**\s*[.:\-–—]?\s*"
+INLINE_LABEL = re.compile(_LEAD + r"(?:[(\[]\s*(?:(?:status|priority)\s*:\s*)?(?P<a>[^()\[\]]{1,40}?)\s*[)\]]"
+                                  r"|(?:status|priority)\s*:\s*(?P<b>[A-Za-z0-9'’ -]{1,30}?)(?=\s*[.;,]|$))", re.I)
+NOT_IN_FORCE = re.compile(r"(?:withdrawn|deleted|removed|cancell?ed|de-?scoped|deferred|superseded|replaced|out of scope|not in scope|"
+                          r"won'?t(?: have)?|wont(?: have)?|not required|no longer (?:required|needed|applies))(?:\b.{0,30})?", re.I)
+
+
+def inline_label(text):
+    """The label written in front of a statement, as (label, end offset), or None."""
+    match = INLINE_LABEL.match(text)
+    if not match:
+        return None
+    return (match["a"] or match["b"]).strip(), match.end()
+
+
+def not_in_force(label):
+    return bool(NOT_IN_FORCE.fullmatch(label.strip()))

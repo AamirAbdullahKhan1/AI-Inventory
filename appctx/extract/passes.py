@@ -184,7 +184,7 @@ TRAILING_ACRONYM = re.compile(r"^(?P<full>.+?)\s*\((?P<short>[A-Z][A-Za-z0-9]{1,
 
 
 def lead_id(unit):
-    match = ID_PATTERN.match(re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", unit["text"]).strip())
+    match = ID_PATTERN.match(re.sub(r"^\s*(?:(?:[-*•]|\d+[.)])\s+)?[\[*]*\s*", "", unit["text"]).strip())
     return match[0] if match else None
 
 
@@ -219,9 +219,18 @@ def add_requirement(doc, index, item, unit, kind):
         return found
     entity["sources"] = [doc.aid]
     ids.add_claim(entity, "text", ids.stated(text, evidence, "parser"))
+    label = cues.inline_label(text)
+    from .tables import priority_of
+    priority = priority_of(label[0]) if label else None
+    if priority:          # a priority written in front of the statement decides, as a priority cell does in a table
+        found = verify.unit_evidence(index, unit, label[0])
+        ids.add_claim(entity, "modality", ids.stated(priority, found, "rule", basis={"cue": label[0], "start": 0, "end": len(label[0])},
+                                                     note="from the priority label in front of the statement"))
     for field, fn, model_value in (("modality", cues.modality, item.get("modality")),
                                    ("polarity", cues.polarity, item.get("polarity"))):
         cue = fn(text)
+        if field == "modality" and priority:
+            continue
         if cue:
             ids.add_claim(entity, field, ids.stated(cue[0], verify.unit_evidence(index, unit, cue[1]), "rule",
                                                     basis={"cue": cue[1], "start": cue[2], "end": cue[3]}))

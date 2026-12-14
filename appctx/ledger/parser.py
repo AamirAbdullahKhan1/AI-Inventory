@@ -50,6 +50,8 @@ def sentence_spans(text):
         if match[0] == "." and (last in ABBREVIATIONS or identifiers.PATTERN.fullmatch(bare.split()[-1] if bare else "")
                                 or re.fullmatch(r"\d+", bare)):
             continue
+        if match[0] == "." and end < len(text) and identifiers.lead_in(prefix):
+            continue                      # "XX-01 (Essential). The ..." : the lead-in belongs to the sentence it introduces
         if prefix:
             yield start + len(text[start:end]) - len(text[start:end].lstrip()), end
         start = end

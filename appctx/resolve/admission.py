@@ -18,6 +18,7 @@ import re
 from ..core import ids
 from ..core.vocab import FIELDS
 from ..extract import cues, passes, roles, verify
+from ..extract.tables import priority_of
 
 GOAL_HEADING = re.compile(r"\b(?:goals?|objectives?|success (?:measures?|criteria|metrics)|kpis?|background|vision|benefits?|"
                           r"problem statement|outcomes?|business case|aims?|why\b)", re.I)
@@ -183,25 +184,44 @@ def requirement_label(text):
     return match if match and cues.modality(match["body"]) else None
 
 
+def identified_statement(ctx, ledger, unit):
+    """In a requirements document, a statement under its own ID with a modal word or a priority label is a requirement:
+    the rules settle it, whatever the model proposed. Returns the statement, or None."""
+    if ledger["artifact"].get("doc_type") not in REQUIREMENT_TYPES or unit["id"] not in ctx.index.units:
+        return None
+    text = unit["text"].strip()
+    authored = passes.lead_id(unit)
+    if not authored or RULE_LABEL.match(re.sub(r"^\W+", "", text)):
+        return None
+    if not roles.admits(ctx.index.blocks[unit["block_id"]]["metadata"].get("role", "content"), "requirement"):
+        return None
+    body = text.split(authored, 1)[-1]
+    label = cues.inline_label(text)
+    if not (cues.modality(body) or (label and priority_of(label[0]))) or len(body) < 12:
+        return None
+    return body
+
+
 def rule_label(text):
     """'Rule 1:' or 'BR-01:', but never a requirement's ID ('NFR-01:' also ends in R)."""
     return None if requirement_label(text or "") else RULE_LABEL.match(text or "")
 
 
-def labelled_requirements(ctx, ledgers):
+def labelled_requirements(ctx, ledgers, excluded=frozenset()):
     have = {c["value"] for e in ctx.entities.values() if e["type"] == "requirement" for c in e["claims"].get("text", [])}
     for ledger in ledgers:
         if ledger["artifact"].get("role") != "document" and not any(u.get("origin") == "image_ocr" for u in ledger["units"]):
             continue
         doc = passes.Doc(ctx.application, ledger)
         for unit in ledger["units"]:
-            if unit.get("row") is not None or unit["origin"] not in ("body", "text_box", "image_ocr") or unit["id"] not in ctx.index.units:
+            if unit.get("row") is not None or unit["origin"] not in ("body", "text_box", "image_ocr") or unit["id"] not in ctx.index.units or unit["id"] in excluded:
                 continue
-            match = requirement_label(unit["text"])
-            if not match:
+            labelled = requirement_label(unit["text"])
+            body = labelled["body"] if labelled else identified_statement(ctx, ledger, unit)
+            if not body:
                 continue
             for rule in [e for e in ctx.entities.values() if e["type"] == "business_rule"
-                         and any(match["body"][:40] in str(c["value"]) for c in e["claims"].get("text", []))]:
+                         and any(body[-60:] in str(c["value"]) for c in e["claims"].get("text", []))]:
                 ctx.drop(rule)          # proposed as a rule: it is the requirement
             if unit["text"].strip() not in have:
                 passes.add_requirement(doc, ctx.index, {"quote": "", "label": None}, unit, "requirement")
@@ -264,6 +284,16 @@ def named_subject(ctx, text):
 
 
 AI_NAME = re.compile(r"\b(?:prompts?|llms?|embeddings?|guardrails?|evaluators?|agents?)\b", re.I)
+
+
+HEADER_WORDS = {"entry", "value", "detail", "details", "field", "item", "description", "attribute", "property"}
+
+
+def table_headers(ctx):
+    """A column title ('Entry', 'Value') is never a thing."""
+    for entity in [e for e in ctx.entities.values() if e["type"] in NAMED_TYPES]:
+        if ids.normalise(entity["name"]) in HEADER_WORDS:
+            ctx.reject(entity, "a column title, not a name")
 
 
 def own_name(ctx):
@@ -631,13 +661,14 @@ def apply(application, entities, relationships, suggestions, index, ledgers, exc
     one_type(ctx)
     own_name(ctx)
     ai_named(ctx)
-    labelled_requirements(ctx, ledgers)
+    labelled_requirements(ctx, ledgers, excluded)
     requirements(ctx)
     labelled_rules(ctx, ledgers)
     unlabelled_rules(ctx)
     data_entities(ctx)
     features(ctx)
     closed_issues(ctx)
+    table_headers(ctx)
     actors(ctx)
     connects_to(ctx)
     relation_meaning(ctx)
