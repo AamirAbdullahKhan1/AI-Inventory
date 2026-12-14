@@ -25,6 +25,9 @@ HISTORY_NOTE = re.compile(r"\b(?:kept|retained|included|left|shown)\s+(?:here\s+
 NOT_CHOSEN = re.compile(r"\b(?:was|were|has been|have been|is|are)\s+(?:\w+\s+){0,2}?(?:discussed|considered|proposed|evaluated|"
                         r"suggested|raised|looked at|reviewed)\b[^.;]{0,50}?\b(?:(?:but|and)\s+)?(?:was\s+|were\s+)?(?:not approved|rejected|"
                         r"not (?:chosen|selected|adopted|pursued|taken forward)|ruled out|dropped|turned down)\b", re.I)
+# Text addressed to whoever fills in a template, not about the system.
+TEMPLATE_GUIDANCE = re.compile(r"^\W*(?:guidance|note|instructions?) (?:for|to) (?:the )?authors?\s*:|^\s*\[\s*(?:example|sample|insert|placeholder|describe)\b[^\]]*\]?\s*$|"
+                               r"^\s*\[\s*(?:example|sample) [^\]]{3,}\]", re.I)
 DRAFT_HEADING = re.compile(r"^\W*(?:[A-Z]?\d+(?:\.\d+)*\.?\s+)?(?:draft|proposed)\s*[\-–—:,]\s*not (?:yet )?approved\b|"
                            r"\s[\-–—:]\s*(?:draft|proposed|not (?:yet )?approved)\s*$", re.I)
 DRAFT_NOTE = re.compile(r"\bthis\s+(?P<scope>section|document|page)\s+(?:is\s+(?:still\s+)?(?:a\s+|only\s+a\s+)?(?:draft|proposal)|"
@@ -116,6 +119,11 @@ def analyse(index, ledger, as_of):
         text = " ".join(unit["text"].split())
         status, scope = None, None
         block = blocks[unit["block_id"]]
+        if unit.get("row") is None and TEMPLATE_GUIDANCE.search(text):
+            records.append({"artifact_id": aid, "filename": artifact["filename"], "scope": "statement", "section": None,
+                            "status": "template guidance", "effect": "excluded", "evidence": verify.unit_evidence(index, unit)})
+            excluded.update(u["id"] for u in units if u["block_id"] == unit["block_id"])
+            continue
         label = cues.inline_label(text) if unit.get("row") is None and unit["kind"] != "heading" else None
         if label and cues.not_in_force(label[0]):
             # the label heads one statement: the rest of its paragraph, up to the next identifier, goes with it

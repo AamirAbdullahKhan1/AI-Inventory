@@ -25,8 +25,13 @@ def config():
     return roles, data["id_kinds"]
 
 
+NOT_TAKEN = re.compile(r"\(\s*not (?:selected|chosen|adopted|pursued)\s*\)?\s*$", re.I)
+
+
 def heading_role(text):
     title = NUMBERING.sub("", " ".join(str(text).lstrip("#").split())).strip(" .:")
+    if NOT_TAKEN.search(title):
+        return "options", title
     for name, spec in config()[0].items():
         if spec["headings"].match(title):
             return name, title

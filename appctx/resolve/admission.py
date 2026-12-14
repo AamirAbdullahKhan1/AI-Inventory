@@ -299,6 +299,74 @@ def table_headers(ctx):
             ctx.reject(entity, "a column title, not a name")
 
 
+GROUP_LABELS = {"ai components", "components", "data stores", "stores", "services", "systems", "external systems", "external services",
+                "integrations", "applications", "channels", "users", "actors", "databases", "models", "agents", "tools", "ai services",
+                "ai systems", "ai", "platform services", "third parties"}
+
+
+def group_labels(ctx):
+    """A box or heading naming a category ('Data stores') groups things; it is not one of them."""
+    for entity in [e for e in ctx.entities.values() if e["type"] in ("component", "ai_component", "integration", "data_store", "api", "data_entity")]:
+        if ids.normalise(entity["name"]) in {ids.normalise(label) for label in GROUP_LABELS}:
+            ctx.reject(entity, "a group label, not a named thing")
+
+
+def marked_out(name, sentence):
+    """The sentence says this thing is being replaced, removed or was not chosen."""
+    n = re.escape(name)
+    return bool(re.search(rf"\b{n}\b[^.;]{{0,60}}?\b(?:is|are|will be|was|were|gets?)\s+(?:being\s+)?"
+                          rf"(?:switched off|turned off|shut down|decommissioned|retired|replaced|withdrawn|removed)\b|"
+                          rf"\b{n}\b[^.;]{{0,80}}?\bnot (?:selected|chosen|adopted|part of (?:the|this) (?:new )?(?:solution|system|programme|scope))\b|"
+                          rf"\breplaces\s+(?:the\s+)?{n}\b|\b(?:instead of|in place of)\s+(?:the\s+)?{n}\b.{{0,80}}?\bnot (?:selected|chosen)\b", sentence, re.I))
+
+
+def out_of_scope(ctx):
+    """A system or AI component the text only replaces, retires or rejects is listed as excluded, unless other text makes it
+    part of the system."""
+    for entity in [e for e in ctx.entities.values() if e["type"] in ("integration", "ai_component", "component", "data_store")]:
+        mentions = [u for u in ctx.index.units.values() if verify.locate_name(u, entity["name"])]
+        marked = [u for u in mentions if marked_out(entity["name"], " ".join(u["text"].split()))]
+        if not marked:
+            continue
+        used = any(entity["id"] in (r["from"], r["to"]) and any(e.get("unit_id") in ctx.index.units and e.get("unit_id") not in {u["id"] for u in marked}
+                   for e in r["evidence"]) for r in ctx.relationships.values())
+        if not used:
+            ctx.reject(entity, f"out of scope: '{' '.join(marked[0]['text'].split())[:120]}'")
+
+
+def headings_only(ctx, entity):
+    """Every passage that names it is a heading: no prose, table row or diagram."""
+    points = [p for claims in entity["claims"].values() for c in claims for p in c["evidence"]]
+    if not points or any(p.get("type") != "document" for p in points):
+        return False
+    units = [ctx.index.units.get(p.get("unit_id")) for p in points]
+    return all(u is not None and u.get("kind") == "heading" for u in units)
+
+
+def feature_modules(ctx):
+    """A 'component' with a feature's name that only requirement documents mention is that feature's module of the
+    requirements, not a part of the system's design."""
+    features = {ids.normalise(e["name"]) for e in ctx.entities.values() if e["type"] == "feature"}
+    for entity in [e for e in ctx.entities.values() if e["type"] == "component" and ids.normalise(e["name"]) in features]:
+        points = [p for claims in entity["claims"].values() for c in claims for p in c["evidence"]]
+        if not points or any(p.get("type") != "document" or p.get("unit_id") not in ctx.index.units for p in points):
+            continue
+        types = {ctx.index.artifacts.get(ctx.index.artifact_of(p["unit_id"]), {}).get("doc_type") for p in points}
+        if types <= REQUIREMENT_TYPES and not any(entity["id"] in (r["from"], r["to"]) for r in ctx.relationships.values()):
+            ctx.reject(entity, "a feature of the same name, mentioned only in requirement documents")
+
+
+def module_headings(ctx):
+    """In a document organised by module, a module heading is not a component: components come from the inventory or the
+    architecture, when the documents have one."""
+    components = [e for e in ctx.entities.values() if e["type"] == "component"]
+    if all(headings_only(ctx, e) for e in components):
+        return                       # no inventory or architecture to compare with
+    for entity in components:
+        if headings_only(ctx, entity) and not any(entity["id"] in (r["from"], r["to"]) for r in ctx.relationships.values()):
+            ctx.reject(entity, "only a section heading names it; it is not in the component inventory or architecture")
+
+
 def own_name(ctx):
     """An entity named exactly as the application is the application itself, not one of its parts."""
     key = ids.normalise(ctx.application)
@@ -682,6 +750,10 @@ def apply(application, entities, relationships, suggestions, index, ledgers, exc
     features(ctx)
     closed_issues(ctx)
     table_headers(ctx)
+    group_labels(ctx)
+    out_of_scope(ctx)
+    module_headings(ctx)
+    feature_modules(ctx)
     actors(ctx)
     connects_to(ctx)
     relation_meaning(ctx)

@@ -610,3 +610,12 @@ requests have no recorded answer and the offline score is partial (recall 0.945)
 - **C7.** "Kept / stored / retained for N months" is a data requirement.
 - **C8.** Decision records admit no requirement or rule. A recorded decision or closed issue is not a requirement. An
   if/when sentence in a numbered step of a process is not a business rule. Given / When / Then tables are read by rule.
+
+## Round 5, N1-N3: entity noise
+
+- **N1.** A system or AI component the text only replaces, switches off or does not select is listed as excluded with the
+  quote, unless a relationship stated elsewhere makes it part of the system. Template author guidance and "[Example ...]"
+  text are excluded and not sent. A heading marked "(not selected)" is an options section.
+- **N2.** A category word alone ("Data stores", "AI components") is a group label, never an entity. Not applied to actors.
+- **N3.** A component named only by headings is dropped when the documents have a component inventory or architecture. A
+  "component" with a feature's name that only requirement documents mention is that feature's module.
