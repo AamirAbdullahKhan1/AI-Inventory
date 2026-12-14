@@ -170,5 +170,19 @@ def parse(text):
     return block(rows[0][0]) if rows else Map()
 
 
+def documents(text):
+    """Every document of a multi-document YAML file, each keeping its line numbers in the whole file."""
+    if text.lstrip().startswith(("{", "[")):
+        return [parse(text)]
+    lines = text.split("\n")
+    cuts = [-1] + [n for n, line in enumerate(lines) if line.rstrip() == "---" or line.startswith("--- ")] + [len(lines)]
+    out = []
+    for start, end in zip(cuts, cuts[1:]):
+        tree = parse("\n" * (start + 1) + "\n".join(lines[start + 1:end]))
+        if tree:
+            out.append(tree)
+    return out
+
+
 def is_api_spec(tree):
     return isinstance(tree, dict) and any(k in tree for k in ("openapi", "swagger", "asyncapi"))

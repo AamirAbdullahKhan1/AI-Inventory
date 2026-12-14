@@ -6,12 +6,14 @@ import traceback
 from ..extract import features, passes, relations, sections as sectioning, tables, verify
 from ..model import Gateway, ModelError, ModelMiss
 from ..resolve.diagram_merge import merge_diagrams
-from ..extract import apispec, batching
+from ..extract import apispec, batching, infra
+from ..ledger import yamlread
 from ..extract.prompts import compacting
 from ..resolve import zones
 from ..resolve import admission, glossary, taxonomy, analyse, conflicts as find_conflicts, gaps as find_gaps, merge
 from . import ids
 
+CODE_ROLES = ("api_spec", "iac", "sbom")
 STATUS_ORDER = ("failed", "partial", "needs_review", "complete")
 
 
@@ -93,7 +95,21 @@ def coverage_for(doc, ledger, entities, relationship_unreviewed, sent_failed, pi
             "pictures": pictures or []}
 
 
-def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concurrency=4, log=lambda m: None, on_gateway=None):
+SOURCE_RANK = {"iac": 0, "api_spec": 1, "DEPLOYMENT": 2, "AS_BUILT": 2, "RUNBOOK": 3, "LOGGING": 3, "LLD": 4, "HLD": 5}
+
+
+def rank_by_source(entities, artifacts):
+    """Each field's claims in order of their source's authority, so the first one read is the one that counts."""
+    def rank(claim):
+        found = [artifacts.get(p.get("artifact_id"), {}) for p in claim.get("evidence", [])]
+        return min((SOURCE_RANK.get(a.get("role"), SOURCE_RANK.get(a.get("doc_type"), 6)) for a in found), default=6)
+    for entity in entities.values():
+        for claims in entity["claims"].values():
+            claims.sort(key=rank)
+
+
+def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concurrency=4, log=lambda m: None, on_gateway=None,
+                 phase=None):
     as_of = as_of or date.today()
     started = monotonic()
     gateway = Gateway(provider, budget=budget, concurrency=concurrency)
@@ -131,13 +147,23 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     for item, ledger in zip(latest, ledgers):
         role = ledger["artifact"].get("role")
         read_text = any(u.get("origin") == "image_ocr" for u in ledger["units"])
-        if role == "api_spec":                            # read by rule, never sent to the model
+        if role in CODE_ROLES:                            # read by rule, never sent to the model
             doc = passes.Doc(app["name"], ledger)
+            doc.code_entities, doc.links, doc.libraries = set(), [], []
             try:
-                apispec.read(doc, index)
-                file_status[doc.aid] = "extracted" if doc.entities else "no_entities_extracted"
+                if role == "api_spec":
+                    apispec.read(doc, index)
+                    if getattr(doc, "service_id", None):
+                        doc.code_entities.add(doc.service_id)
+                else:
+                    trees = yamlread.documents(apispec.numbered(doc))
+                    unmapped = infra.read(doc, index, trees, infra.detect(trees))
+                    if unmapped:
+                        log(f"{ledger['artifact']['filename']}: resource types not mapped, left out: " +
+                            ", ".join(f"{k} ({n})" for k, n in sorted(unmapped.items(), key=lambda x: str(x[0]))))
+                file_status[doc.aid] = "extracted" if doc.entities or doc.libraries else "no_entities_extracted"
             except ValueError as error:
-                doc.reject({"file": ledger["artifact"]["filename"]}, f"the specification could not be read: {error}")
+                doc.reject({"file": ledger["artifact"]["filename"]}, f"the file could not be read by rule: {error}")
                 file_status[doc.aid] = "failed"
             spec_docs.append(doc)
             continue
@@ -222,9 +248,24 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
                          if moved.get(c["entity"], c["entity"]) in entities]
     for note in taxonomy.apply(entities, all_relationships, index, excluded):        # categories and threat-model fields
         log(note)
-    for note in apispec.attach(entities, {d.service_id for d in spec_docs if getattr(d, "service_id", None)}):
+    attached, renamed = apispec.attach(entities, {i for d in spec_docs for i in d.code_entities})
+    for note in attached:
         log(note)
+    for doc in spec_docs:                               # connections the infrastructure itself states
+        for source, relation, target, evidence, extra in doc.links:
+            source, target = (moved.get(renamed.get(i, i), renamed.get(i, i)) for i in (source, target))
+            if source in entities and target in entities and source != target:
+                key = ids.stable_id("r", source, relation, target)
+                rel = all_relationships.setdefault(key, {
+                    "id": key, "from": source, "to": target, "relation": relation, "status": "stated", "modality": "stated",
+                    "evidence": [], "extractor": "parser", "rule": "infrastructure_file",
+                    "check": {"outcome": "pass", "reasons": ["declared by an infrastructure file"]}, "review": ids.review(),
+                    "sources": [doc.aid]})
+                rel.update(extra)
+                rel["evidence"].append(evidence)
     zones.apply(entities, index, excluded)                                          # trust zones, regions, exposure
+    if phase == "post_development":                     # what was built outranks what was planned
+        rank_by_source(entities, {l["artifact"]["artifact_id"]: l["artifact"] for l in ledgers})
     from ..resolve import inherit, search
     for note in inherit.apply(entities, all_relationships, index):                 # tools from agents, entries from registers
         log(note)
@@ -298,6 +339,7 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         review_reasons.append("composed names")
     status = "partial" if problems else "needs_review" if review_reasons else "complete"
     results = {"entities": ordered, "relationships": rel_rows, "conflicts": conflict_rows + suggestion_rows, "gaps": gap_rows,
+               "libraries": sorted((dict(x, source=d.aid) for d in spec_docs for x in d.libraries), key=lambda x: x["name"].casefold()),
               "diagrams": diagram_records, "glossary": terms, "unattached_facts": unattached, "rejected": [dict(r, id=f"x{n}") for n, r in enumerate(rejected)]}
     meta = {"as_of": as_of.isoformat(), "usage": gateway.usage.snapshot(),
             "efficiency": efficiency(gateway.usage, ledgers, monotonic() - started), "coverage": coverages, "sources": sources,

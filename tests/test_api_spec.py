@@ -37,7 +37,7 @@ def test_json_specifications_read_the_same_way_and_other_json_stays_text():
     spec = {"openapi": "3.0.0", "info": {"title": "Fare API"}, "paths": {"/fares": {"get": {"summary": "List fares"}}}}
     _, doc, _ = read(json.dumps(spec, indent=2).encode(), "fares.json")
     assert "GET /fares" in {e["name"] for e in doc.entities.values()}
-    assert parser.parse(b'{"bomFormat": "CycloneDX"}', "sbom.json")["artifact"]["role"] == "document"
+    assert parser.parse(b'{"name": "notes"}', "notes.json")["artifact"]["role"] == "document"
 
 
 def test_anchors_are_refused():

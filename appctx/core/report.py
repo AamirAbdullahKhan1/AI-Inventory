@@ -176,6 +176,16 @@ def tech_stack(section, ctx):
                     row = used.setdefault((kind, str(found["value"])), {"used_by": [], "sources": []})
                     row["used_by"].append(entity["id"])
                     row["sources"] += found.get("sources", [])
+    libraries = doc.get("libraries", [])
+    for x in libraries:
+        section["items"].append({"kind": "library", "value": x["name"], "version": x["version"], "ai": x["ai"],
+                                 "used_by": [], "sources": [x["evidence"]["unit_id"]]})
+    if libraries:
+        ai = [x for x in libraries if x["ai"]]
+        section["text"].append(sentence(
+            f"{plural(len(libraries), 'library', 'libraries')} listed in the software bill of materials" +
+            (f", {len(ai)} of them AI libraries: " + ", ".join(x["name"] for x in ai) if ai else "") + ".",
+            [x["evidence"]["unit_id"] for x in libraries]))
     names = {"technology": "Technology", "ai_model": "AI model or provider", "hosting": "Hosting or region"}
     for (kind, value), row in sorted(used.items()):
         section["items"].append({"kind": kind, "value": value, "used_by": row["used_by"], "sources": sorted(set(row["sources"]))})

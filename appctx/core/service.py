@@ -181,7 +181,8 @@ def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of
                                  store_prompts=store_prompts)
         budget = Budget(chosen["calls"], chosen["input_tokens"], chosen["output_tokens"], remaining)
         results, meta = pipeline.run_pipeline(store, app, provider, run_id=run_id, as_of=as_of or date.today(), budget=budget,
-                                              log=lambda m: store.event(run_id, m), on_gateway=lambda g: holder.update(gateway=g))
+                                              log=lambda m: store.event(run_id, m), on_gateway=lambda g: holder.update(gateway=g),
+                                              phase=check["phase"])
         usage = meta["usage"]
         meta["limits"] = chosen
         meta.update(phase_meta)

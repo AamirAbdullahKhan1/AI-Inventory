@@ -41,7 +41,7 @@ def build(doc):
             served[api["id"]] = by_name[owner[0]]
             entities[api["id"]] = api
     data_names = [e["name"] for e in doc.get("data_entities", [])]
-    flows = {}
+    flows, linked = {}, {}
 
     def flow(source, target, what, kind, relation, status, evidence, called=None):
         key = (source, target, kind)
@@ -69,6 +69,9 @@ def build(doc):
         kind = ("tool" if rel["relation"] == "invokes_tool" else "model" if rel["relation"] == "uses_model" else
                 "retrieval" if rel["relation"] in FROM_TARGET and ai[1] else "prompt" if ai[1] else
                 "ai_output" if ai[0] else "data")
+        for field in ("protocol", "authentication"):
+            if rel.get(f"x_{field}"):
+                linked.setdefault((source, target, kind), {})[field] = rel[f"x_{field}"]
         said = " ".join(str(p.get("quote") or p.get("label") or "") for p in rel["evidence"]).casefold()
         flow(source, target, [n for n in data_names if n.casefold() in said], kind, rel["relation"], rel["status"], rel["evidence"], called)
 
@@ -88,7 +91,8 @@ def build(doc):
             values = [known(e, field) for e in ends if e]
             values += [known(a, field) for a in doc.get("apis", []) if called and served.get(a["id"]) == called]
             values = sorted({v[0] for v in values if v})
-            item[field] = ", ".join(values) if values else None
+            own = linked.get((item["from"], item["to"], item["kind"]), {}).get(field)
+            item[field] = own or (", ".join(values) if values else None)
         zones = [nodes[item["from"]]["zone"], nodes[item["to"]]["zone"]]
         item["crosses_boundary"] = None if None in zones else zones[0] != zones[1]
 

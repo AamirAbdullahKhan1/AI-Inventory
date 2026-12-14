@@ -8,6 +8,7 @@ Contract
 from hashlib import sha256
 from io import BytesIO
 from pathlib import PurePosixPath
+import json
 import re
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
@@ -464,16 +465,25 @@ def pdf_chunk(chunk, ledger, page):
 
 # ---- Diagram and image files -----------------------------------------------------------------------------------
 def specification(text, ledger):
-    """An OpenAPI or AsyncAPI file is kept line by line and read by rule; any other YAML or JSON is read as text."""
+    """API specifications, infrastructure files and software bills of materials are kept line by line and read by rule;
+    any other YAML or JSON is read as text."""
+    from ..extract import infra
+    role = None
     try:
-        spec = yamlread.is_api_spec(yamlread.parse(text))
+        if text.lstrip().startswith(("{", "[")) and max(map(len, text.split("\n"))) > 400:
+            text = json.dumps(json.loads(text), indent=1, ensure_ascii=False)      # one long line: facts need a line each
+        trees = yamlread.documents(text)
+        if len(trees) == 1 and yamlread.is_api_spec(trees[0]):
+            role = "api_spec"
+        else:
+            kind = infra.detect(trees)
+            role = "sbom" if kind in ("cyclonedx", "spdx") else "iac" if kind else None
     except ValueError as error:
-        spec = False
         ledger.not_read("specification", 1, f"not readable as YAML or JSON: {error}")
-    if not spec:
+    if not role:
         text_blocks(text, ledger, False)
         return
-    ledger.artifact["role"] = "api_spec"
+    ledger.artifact["role"] = role
     for number, line in enumerate(text.expandtabs(2).split("\n"), 1):
         if line.strip():
             block = ledger.block("paragraph", line.rstrip(), split=False, line=number)

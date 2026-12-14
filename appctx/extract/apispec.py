@@ -26,6 +26,8 @@ def scheme_words(scheme):
 
 
 class Reader:
+    rule = "api_specification"
+
     def __init__(self, doc, index, tree):
         self.doc, self.index, self.tree = doc, index, tree
         self.units = {u["line"]: u for u in doc.ledger["units"]}
@@ -40,7 +42,7 @@ class Reader:
         if found is entity:
             found["sources"] = [self.doc.aid]
             ids.add_claim(found, "name", ids.claim(name, "inferred", evidence=[evidence], extractor="parser",
-                                                   rule="api_specification", inferred_from=[evidence["unit_id"]]))
+                                                   rule=self.rule, inferred_from=[evidence["unit_id"]]))
         return found
 
     def fact(self, entity, field, value, evidence, stated=False):
@@ -48,7 +50,7 @@ class Reader:
             ids.add_claim(entity, field, ids.stated(value, evidence, "parser"))
         else:
             ids.add_claim(entity, field, ids.claim(value, "inferred", evidence=[evidence], extractor="parser",
-                                                   rule="api_specification", inferred_from=[evidence["unit_id"]]))
+                                                   rule=self.rule, inferred_from=[evidence["unit_id"]]))
 
     def read(self):
         tree = self.tree
@@ -128,31 +130,35 @@ class Reader:
                 self.fact(entity, "classification", "personal data", self.cite(properties, personal[0]))
 
 
-def read(doc, index):
-    """Fills doc.entities from the specification. Returns False when the file is not one that can be read."""
-    text = "\n".join(b["original_text"] for b in doc.ledger["blocks"])
+def numbered(doc):
+    """The file's text rebuilt line by line from the ledger, and each unit told its line."""
     lines = [b["metadata"]["line"] for b in doc.ledger["blocks"]]
     whole = [""] * (max(lines, default=0) + 1)
     for block in doc.ledger["blocks"]:
         whole[block["metadata"]["line"]] = block["original_text"]
     for unit, block in zip(doc.ledger["units"], doc.ledger["blocks"]):
         unit["line"] = block["metadata"]["line"]
-    Reader(doc, index, yamlread.parse("\n".join(whole[1:]))).read()
-    return True
+    return "\n".join(whole[1:])
+
+
+def read(doc, index):
+    """Fills doc.entities from the specification."""
+    Reader(doc, index, yamlread.parse(numbered(doc))).read()
 
 
 def attach(entities, services):
-    """A specification's title may name a component or external system the documents already describe: its facts go
-    there, not into a second entry. Returns notes."""
-    notes = []
+    """A specification's title, or an infrastructure resource's name, may name a part the documents already describe: its
+    facts go there, not into a second entry. Returns (notes, {dropped id: kept id})."""
+    notes, moved = [], {}
     named = {}
     for key, entity in entities.items():
-        if entity["type"] in ("component", "integration") and key not in services:
+        if entity["type"] in ("component", "ai_component", "data_store", "integration") and key not in services:
             for name in [entity["name"]] + list(entity.get("aliases") or []):
                 named.setdefault(ids.normalise(name), entity)
     for key, spec in [(k, entities[k]) for k in services if k in entities]:
-        base = ids.normalise(spec["name"])
-        target = named.get(base) or named.get(re.sub(r"\s*\bapi\b\s*$", "", base).strip())
+        bases = [ids.normalise(n) for n in [spec["name"]] + list(spec.get("aliases") or [])]
+        bases += [re.sub(r"\s*\bapi\b\s*$", "", base).strip() for base in bases]
+        target = next((named[base] for base in bases if base in named), None)
         if target is None or target is spec:
             continue
         for field, claims in spec["claims"].items():
@@ -165,5 +171,6 @@ def attach(entities, services):
                 if claim["value"] == spec["name"]:
                     claim["value"] = target["name"]
         del entities[key]
-        notes.append(f"specification '{spec['name']}' describes {target['name']}: its facts are recorded there")
-    return notes
+        moved[key] = target["id"]
+        notes.append(f"'{spec['name']}', read from a file, is {target['name']}: its facts are recorded there")
+    return notes, moved

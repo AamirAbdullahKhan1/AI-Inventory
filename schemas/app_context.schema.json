@@ -361,6 +361,12 @@
         "$ref": "#/$defs/relationship"
       }
     },
+    "libraries": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
     "data_flow": {
       "type": [
         "object",

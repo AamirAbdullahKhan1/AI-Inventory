@@ -105,6 +105,7 @@ def build(results, meta, reviews, app, *, mode):
            "summary": {"counts": counts, "relationships": len(relationships), "conflicts": len(conflicts), "gaps": len(gaps),
                        "merge_suggestions": len(suggestions), "rejected": len(results["rejected"]), "review_states": states},
            **sections, "relationships": relationships, "diagrams": results["diagrams"], "conflicts": conflicts, "gaps": gaps,
+           "libraries": results.get("libraries", []),
            "merge_suggestions": suggestions, "glossary": results.get("glossary", []),
            "unattached_facts": results.get("unattached_facts", []), "source_authority": meta["source_authority"],
            "review": {"decisions": [{"kind": k[0], "target": k[1], "decision": v["decision"], "reason": v["reason"],

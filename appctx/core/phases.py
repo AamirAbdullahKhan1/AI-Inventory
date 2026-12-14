@@ -44,6 +44,10 @@ def classify(ledger, filename=None, config=None):
         return {"doc_type": "DIAGRAM", "confidence": "high" if role == "diagram" else "medium",
                 "needs_confirmation": role != "diagram", "also_covers": [],
                 "reasons": [{"signal": "format", "text": f"{artifact.get('format')} file read as a diagram"}], "scores": {"DIAGRAM": 10}}
+    if role in ("iac", "sbom"):
+        code, text = ("DEPLOYMENT", "an infrastructure file") if role == "iac" else ("SBOM", "a software bill of materials")
+        return {"doc_type": code, "confidence": "high", "needs_confirmation": False, "also_covers": [],
+                "reasons": [{"signal": "format", "text": text}], "scores": {code: 10}}
     if role == "api_spec":
         return {"doc_type": "API_SPEC", "confidence": "high", "needs_confirmation": False, "also_covers": [],
                 "reasons": [{"signal": "format", "text": "an OpenAPI or AsyncAPI specification"}], "scores": {"API_SPEC": 10}}

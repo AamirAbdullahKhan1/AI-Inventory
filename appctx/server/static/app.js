@@ -822,10 +822,10 @@ function dataView(panel) {
     d.data_entities.map((e) => entityDetails(e, ["classification", "attributes", "retention", "stores"])));
 }
 function stackView(panel) {
-  const s = section("tech_stack"), kinds = { technology: "Technology", ai_model: "AI model or provider", hosting: "Hosting or region" };
+  const s = section("tech_stack"), kinds = { technology: "Technology", ai_model: "AI model or provider", hosting: "Hosting or region", library: "Library" };
   put(panel, missingNote("tech_stack"));
   if (s.items.length) put(panel, table(["Kind", "Name", "Used by"], s.items.map((i) => el("tr", null, el("td", null, kinds[i.kind] || i.kind),
-    el("td", null, i.value), el("td", null, i.used_by.map((x) => (byId(x) || {}).name || x).join(", "))))));
+    el("td", null, i.value, i.version ? el("span", { class: "muted" }, " " + i.version) : null, i.ai ? badge("AI", "inferred") : null), el("td", null, i.used_by.map((x) => (byId(x) || {}).name || x).join(", "))))));
 }
 function integrationsView(panel) {
   const s = section("integrations"), d = state.doc;
