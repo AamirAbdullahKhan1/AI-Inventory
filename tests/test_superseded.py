@@ -63,3 +63,14 @@ def test_an_option_discussed_and_not_approved_is_listed_not_merged():
     _, excluded = authority.analyse(index, ledger, date(2026, 1, 1))
     gone = {u["text"] for u in ledger["units"] if u["id"] in excluded}
     assert gone == {"A hosted Kiosk Relay was discussed and not approved."}
+
+
+def test_a_section_headed_or_noted_as_draft_is_listed_not_merged():
+    text = ("# Design\n\n## 6. Live flow\n\nThe Portal calls the Ledger.\n\n## 7. Draft - not approved\n\n"
+            "The Portal will call the Night Vault.\n\n## 8. Ideas\n\nThis section is a draft and has not been approved.\n\n"
+            "The Portal will email the Day Vault.\n")
+    (_,), index, (ledger,) = doc_and_index(text)
+    _, excluded = authority.analyse(index, ledger, date(2026, 1, 1))
+    gone = {u["text"] for u in ledger["units"] if u["id"] in excluded}
+    assert "The Portal will call the Night Vault." in gone and "The Portal will email the Day Vault." in gone
+    assert "The Portal calls the Ledger." not in gone

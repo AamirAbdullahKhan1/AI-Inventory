@@ -39,8 +39,10 @@ def from_agents(entities, relationships):
     done = 0
     for tool_id, agent_ids in users.items():
         tool = entities[tool_id]
-        if tool["type"] != "ai_component":
-            continue
+        kinds = {c["value"] for c in tool["claims"].get("kind", []) if c.get("value")}
+        server = "server" in tool["name"].casefold() or ("mcp_server" in kinds and "tool" not in kinds)
+        if tool["type"] != "ai_component" or server or (kinds and "tool" not in kinds):
+            continue          # only tools inherit: a server, guardrail or model an agent calls keeps its own gaps
         for field in FROM_AGENT:
             if stated(tool, field):
                 continue

@@ -47,3 +47,21 @@ def test_an_actor_is_admitted_only_when_it_interacts_with_the_system():
     entities = {e["id"]: e for e in (clerk, funder, staff)}
     actors(Context("Demo", entities, {}, [], index))
     assert [e["name"] for e in entities.values()] == ["Depot Clerk"]
+
+
+def test_a_decided_or_closed_issue_is_not_an_open_decision():
+    from appctx.resolve.admission import closed_issues
+    _, index, (ledger,) = doc_and_index("# Issues\n\nWhich print service to use. Decided: the in-house one.\n\n"
+                                        "Whether kiosks need a card reader is still to be decided.\n")
+    done = named(index, ledger, "open_decision", "Which print service", "Which print service")
+    open_ = named(index, ledger, "open_decision", "Whether kiosks", "Whether kiosks")
+    entities = {e["id"]: e for e in (done, open_)}
+    closed_issues(Context("Demo", entities, {}, [], index))
+    assert list(entities) == [open_["id"]]
+
+
+def test_open_issue_table_rows_that_are_not_closed_are_open_decisions():
+    (doc,), index, _ = doc_and_index("# Plan\n\n## 9. Open issues\n\n| ID | Issue | Status |\n|---|---|---|\n"
+                                     "| Q-1 | Who runs the depot printer | Open |\n| Q-2 | Which kiosk to buy | Closed |\n")
+    tables.read(doc, index)
+    assert [e["claims"]["text"][0]["value"] for e in doc.entities.values()] == ["Who runs the depot printer"]

@@ -373,6 +373,25 @@ def data_entities(ctx):
             ctx.reject(entity, "data entity has no stated property (fields, classification, retention or store)")
 
 
+# An explicit status, never the word in passing: "Decided: files", a status cell "Closed", "(resolved)". "Still to be decided" is open.
+DECIDED = re.compile(r"(?<!to be )(?<!not )(?<!not yet )\b(?:decided|resolved)\s*:|^\W*(?:closed|resolved|decided)\W*$|"
+                     r"[(\[]\s*(?:closed|resolved|decided)\s*[)\]]|[.;]\s*(?:closed|resolved)\W*$", re.I)
+
+
+def closed_issues(ctx):
+    """An issue the documents mark as decided, resolved or closed (in its text or its row) is not an open decision."""
+    for entity in [e for e in ctx.entities.values() if e["type"] == "open_decision"]:
+        units = [ctx.index.units[p["unit_id"]] for cs in entity["claims"].values() for c in cs for p in c["evidence"]
+                 if p.get("unit_id") in ctx.index.units]
+        texts = [u["text"] if u.get("row") is not None else ctx.index.blocks[u["block_id"]]["original_text"] for u in units]
+        for unit in units:
+            if unit.get("row") is not None:
+                texts += [u["text"].strip() for u in ctx.index.units.values()
+                          if u["block_id"] == unit["block_id"] and u.get("row") == unit["row"] and len(u["text"].split()) <= 3]
+        if any(DECIDED.search(" ".join(t.split())) for t in texts):
+            ctx.reject(entity, "the documents mark this issue as decided or closed")
+
+
 def features(ctx):
     listed = [e for e in ctx.entities.values() if e["type"] == "feature" and re.fullmatch(r"(?:F|E|FEAT|EPIC)-?\d{1,3}", e.get("authored_id") or "", re.I)]
     for entity in [e for e in ctx.entities.values() if e["type"] == "feature"]:
@@ -614,6 +633,7 @@ def apply(application, entities, relationships, suggestions, index, ledgers, exc
     unlabelled_rules(ctx)
     data_entities(ctx)
     features(ctx)
+    closed_issues(ctx)
     actors(ctx)
     connects_to(ctx)
     relation_meaning(ctx)

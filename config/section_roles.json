@@ -18,9 +18,9 @@
       ],
       "table_headers": [
         [
-          "version|revision|rev",
-          "date",
-          "author|change|changes|description|summary|by"
+          "version|revision|rev|ver\\.?|issue",
+          "date|date issued|issued",
+          "author|by|changed by|changes?|change description|description( of changes?)?|summary( of changes?)?|details|comments|notes|what changed"
         ],
         [
           "name",

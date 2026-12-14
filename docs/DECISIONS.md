@@ -542,3 +542,25 @@ Found on my own output for Case 3 (its conflict list, not its key). Each fix is 
   expects a role whose row only states its interest.
 - **Measured.** Case 1 0.979/0.830 (was 0.825), Case 2 0.992/0.855, ParcelPoint 1.0. On Case 5 (recorded answers): features
   2/9 to 6/9, actor precision 0.39 to 0.47 (all 7 found), overall precision 0.804 (was 0.781).
+
+## Round 4, fixes 13-15: inheritance, history rows, the two failing checks
+
+- **Inheritance** is for tools only. An MCP server, guardrail or model that an agent calls keeps its own gaps (it had
+  inherited an owner and an approval rule from an agent).
+- **Guardrail permitted data:** the gap is raised again where nothing states it (checked on stored Cases 3, 4, 6). Where a
+  "Data allowed" column states it, it is stated, not a gap.
+- **Revision history tables:** the header patterns also take "Summary of change", "Change", "Rev", "Date issued", "Details",
+  "Notes". The same rule reads DOCX, PDF and Markdown tables.
+- **Draft sections** headed "Draft - not approved" (or noted "this section is a draft / has not been approved") are listed
+  as not in force, not merged. This was the Case 4 superseded-content failure.
+- **Open decisions.** An open-issues or open-questions table is read by rules; rows marked closed, resolved or decided are
+  not decisions. An item with an explicit status marker ("Decided: ...", "(resolved)", a status cell "Closed") is rejected
+  however it was found. "Still to be decided" is open.
+- **Case 5 open decision: the cause was PDF table reading.**
+  - Cells that wrap in several columns became separate rows.
+  - A long cell swallowed the next column ("stored in the UK Must South").
+  - A row after a page break lost its table.
+
+  All three are fixed from column positions. Three test PDFs now read differently (LoanAssist-PRD, ShipWise-PRD,
+  ShipWise-SEC). Their recorded answers don't cover the new text, and a store keeps the old reading of an unchanged file:
+  load them into a fresh data folder to get the new one. Scores for the new reading need a live round.

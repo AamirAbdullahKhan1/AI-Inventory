@@ -24,6 +24,10 @@ HISTORY_NOTE = re.compile(r"\b(?:kept|retained|included|left|shown)\s+(?:here\s+
 NOT_CHOSEN = re.compile(r"\b(?:was|were|has been|have been|is|are)\s+(?:\w+\s+){0,2}?(?:discussed|considered|proposed|evaluated|"
                         r"suggested|raised|looked at|reviewed)\b[^.;]{0,50}?\b(?:(?:but|and)\s+)?(?:was\s+|were\s+)?(?:not approved|rejected|"
                         r"not (?:chosen|selected|adopted|pursued|taken forward)|ruled out|dropped|turned down)\b", re.I)
+DRAFT_HEADING = re.compile(r"^\W*(?:[A-Z]?\d+(?:\.\d+)*\.?\s+)?(?:draft|proposed)\s*[\-–—:,]\s*not (?:yet )?approved\b|"
+                           r"\s[\-–—:]\s*(?:draft|proposed|not (?:yet )?approved)\s*$", re.I)
+DRAFT_NOTE = re.compile(r"\bthis\s+(?P<scope>section|document|page)\s+(?:is\s+(?:still\s+)?(?:a\s+|only\s+a\s+)?(?:draft|proposal)|"
+                        r"has not (?:yet )?been (?:approved|agreed)|is not (?:yet )?(?:approved|agreed))\b", re.I)
 EFFECTIVE = re.compile(r"\b(?:effective|applies|takes effect)\s+(?:from|on|as of)\s+(?P<d>\d{4}-\d{2}-\d{2})", re.I)
 MONTHS = {m: i for i, m in enumerate("january february march april may june july august september october november december".split(), 1)}
 
@@ -128,6 +132,10 @@ def analyse(index, ledger, as_of):
             status, scope, source = m["s"], "document", unit
         elif unit["kind"] == "heading" and (m := HEADING_STATUS.search(text)):
             status, scope, source = m["s"], "section", unit
+        elif unit["kind"] == "heading" and DRAFT_HEADING.search(text):
+            status, scope, source = "not approved", "section", unit
+        elif unit["origin"] in ("body", "image_ocr") and (m := DRAFT_NOTE.search(text)):
+            status, scope, source = "draft", ("document" if m["scope"].lower() == "document" else "section"), unit
         elif unit["kind"] == "heading" and (m := HEADING_EDGE.search(text)):
             status, scope, source = (m["s"] or m["t"] or m["u"]), "section", unit
         elif (m := LEAD_IN.match(text)):

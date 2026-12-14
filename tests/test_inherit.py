@@ -35,3 +35,11 @@ def test_register_owner_and_agent_fields_are_inherited_as_inferred():
     assert "Quote Drafter" in approval["note"] and approval["evidence"]
     # the agent's own owner is stated, so the register's does not replace it
     assert [c["value"] for c in agent["claims"]["owner"] if c["status"] == "stated"] == ["Sales Engineering"]
+
+
+def test_a_server_an_agent_calls_is_not_a_tool_and_inherits_nothing():
+    agent, server = ids.new_entity("Demo", "ai_component", "Dispatch Agent"), ids.new_entity("Demo", "ai_component", "Fleet MCP Server")
+    ids.add_claim(server, "kind", ids.claim("mcp_server", "inferred", rule="t", evidence=[], inferred_from=["x"]))
+    ids.add_claim(agent, "owner", ids.claim("Fleet Team", "stated", evidence=[{"type": "document", "unit_id": "u"}]))
+    assert inherit.from_agents({e["id"]: e for e in (agent, server)},
+                               {"r": {"from": agent["id"], "to": server["id"], "relation": "invokes_tool"}}) == 0

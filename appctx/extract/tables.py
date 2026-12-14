@@ -49,6 +49,10 @@ def not_stated(text):
             or bool(NOT_YET.match(value)))
 
 
+DECISION_HEADERS = {"issue", "open issue", "question", "open question", "decision", "open decision", "decision needed"}
+DECISION_HEADING = re.compile(r"\bopen\s+(?:issues?|questions?|decisions?|points?|items?)\b|\bdecisions\s+(?:to be made|needed|pending)\b", re.I)
+SETTLED = {"closed", "resolved", "decided", "done", "agreed"}
+SETTLED_NOTE = re.compile(r"(?<!to be )(?<!not )\b(?:decided|resolved)\s*:", re.I)
 FEATURE_ID = re.compile(r"(?:F|E|FEAT|EPIC)-?\d{1,3}", re.I)
 FEATURE_NAME_HEADERS = {"feature", "feature name", "epic", "epic name", "name", "title", "capability"}
 
@@ -248,6 +252,28 @@ class Reader:
         return (value, "priority_column", None) if value else (None, None, None)
 
     # -- inventory tables ---------------------------------------------------------------------------------------------------
+    def decision_table(self, grid, headers, heading):
+        """An open-issues or open-questions table: each row not marked closed is an open decision."""
+        text_col = next((k for k, h in headers.items() if norm(h) in DECISION_HEADERS), None)
+        if text_col is None or not DECISION_HEADING.search(" ".join(heading) if isinstance(heading, list) else str(heading)):
+            return False
+        doc, index = self.doc, self.index
+        status_col = next((k for k, h in headers.items() if norm(h) in ("status", "state")), None)
+        for row in grid.rows:
+            units = grid.units(row, text_col)
+            if row == grid.header or not units:
+                continue
+            text = " ".join(grid.text(row, text_col).split())
+            status = grid.text(row, status_col).strip().casefold() if status_col is not None else ""
+            if status in SETTLED or (status == "" and SETTLED_NOTE.search(text)):
+                continue
+            entity = ids.new_entity(doc.application, "open_decision", text, display_name=text[:60])
+            if entity["id"] not in doc.entities:
+                doc.entities[entity["id"]] = entity
+                entity["sources"] = [doc.aid]
+                ids.add_claim(entity, "text", ids.stated(text, cell_evidence(index, units), "rule"))
+        return True
+
     def feature_table(self, grid, headers):
         """A table of features or epics with their IDs (F1, E2): each row is a feature."""
         doc, index = self.doc, self.index
@@ -499,7 +525,8 @@ def read(doc, index):
         else:
             headers = {column: grid.text(grid.header, column) for column in grid.columns}
         previous = headers
-        if reader.requirement_table(grid, headers) or reader.feature_table(grid, headers) or reader.inventory_table(grid, headers, heading) \
+        if reader.requirement_table(grid, headers) or reader.decision_table(grid, headers, heading) \
+                or reader.feature_table(grid, headers) or reader.inventory_table(grid, headers, heading) \
                 or reader.transposed_table(grid, heading):
             done += 1
             doc.rule_tables.add(block["id"])

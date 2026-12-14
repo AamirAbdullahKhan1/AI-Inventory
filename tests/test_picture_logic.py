@@ -69,3 +69,31 @@ def test_sign_on_protocol_is_not_a_credential_that_disagrees():
     from appctx.resolve.conflicts import disagree
     assert not disagree(("set", frozenset({"OpenID Connect"})), ("set", frozenset({"certificate"})))
     assert disagree(("set", frozenset({"API key"})), ("set", frozenset({"certificate"})))
+
+
+def test_cells_that_wrap_in_several_columns_stay_in_their_row():
+    from appctx.ledger.pdflayout import build_table, table_text
+    def line(y, *cells):
+        return {"y": y, "size": 10.0, "bold": False, "cells": [{"x": x, "text": t} for x, t in cells]}
+    rows, _ = build_table([line(700, (50, "ID"), (120, "Issue"), (300, "State")),
+                           line(684, (50, "Q-1"), (120, "Who runs the depot"), (300, "Open")),
+                           line(672, (120, "printer has not been"), (300, "yet")),
+                           line(660, (120, "agreed.")),
+                           line(636, (50, "Q-2"), (120, "Which kiosk"), (300, "Closed"))], 0)
+    text = table_text(rows)[0].split("\n")
+    assert len(text) == 3 and text[1] == "Q-1 | Who runs the depot printer has not been agreed. | Open yet"
+
+
+def test_a_cell_that_swallowed_its_neighbour_is_split_at_the_header_column():
+    from appctx.ledger.pdflayout import table_text
+    rows = [{"bold": False, "y": 700, "cells": [{"x": 50, "text": "Feature"}, {"x": 300, "text": "Priority"}]},
+            {"bold": False, "y": 684, "cells": [{"x": 50, "text": "Book and cancel a slot Must",
+                                                 "parts": [(50, "Book and cancel a slot"), (300, "Must")]}]}]
+    assert table_text(rows)[0].split("\n")[1] == "Book and cancel a slot | Must"
+
+
+def test_a_row_after_a_page_break_is_recognised_as_the_same_table():
+    from appctx.ledger.pdflayout import continues
+    header = {"cells": [{"x": 50, "text": "ID"}, {"x": 120, "text": "Issue"}, {"x": 300, "text": "State"}]}
+    assert continues(header, {"cells": [{"x": 50, "text": "Q-5"}, {"x": 120, "text": "Which printer"}]})
+    assert not continues(header, {"cells": [{"x": 50, "text": "A paragraph of ordinary text."}]})

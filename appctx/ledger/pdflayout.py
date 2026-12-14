@@ -50,9 +50,10 @@ def lines_of(runs):
                     prev["text"] += joiner + run["text"]
                     prev["width"] = run["x"] + len(run["text"]) * run["size"] * 0.5 - prev["x"]
                     prev["bold"] = prev["bold"] and run["bold"]
+                    prev["parts"].append((run["x"], run["text"]))
                     continue
             cells.append({"x": run["x"], "size": run["size"], "bold": run["bold"], "text": run["text"],
-                          "width": len(run["text"]) * run["size"] * 0.5})
+                          "width": len(run["text"]) * run["size"] * 0.5, "parts": [(run["x"], run["text"])]})
         for cell in cells:
             cell["text"] = " ".join(cell["text"].split())
         lines.append({"y": row[0]["y"], "cells": [c for c in cells if c["text"]], "size": max(r["size"] for r in row),
@@ -128,12 +129,26 @@ def column_index(columns, x):
     return chosen
 
 
+def continues(header, line):
+    """True when a line looks like the next row of a table with this header: several cells, the first and at least one other
+    starting where header columns start."""
+    starts = [c["x"] for c in header["cells"]]
+    xs = [x for c in line["cells"] for x, _ in c.get("parts") or [(c["x"], c["text"])]]
+    return len(xs) >= 2 and abs(xs[0] - starts[0]) <= 2 and sum(1 for x in xs[1:] if any(abs(x - s) <= 2 for s in starts[1:])) >= 1
+
+
 def build_table(lines, start):
     """Consecutive multi-column lines (plus wrapped continuation lines) form a table. Returns (rows, next index)."""
     rows, i = [], start
     while i < len(lines):
         line = lines[i]
-        if len(line["cells"]) >= 2:
+        # Nothing in the first column, close under a row: the wrapped text of that row's cells, however many columns wrap.
+        wrapped = bool(rows) and line["cells"][0]["x"] > rows[0]["cells"][0]["x"] + 5 \
+            and rows[-1].get("last_y", rows[-1]["y"]) - line["y"] < 1.75 * line["size"]
+        if wrapped:
+            rows[-1].setdefault("extra", []).extend(line["cells"])
+            rows[-1]["last_y"] = line["y"]
+        elif len(line["cells"]) >= 2:
             rows.append({"cells": list(line["cells"]), "bold": line["bold"], "y": line["y"]})
         elif rows and line["cells"][0]["x"] > rows[0]["cells"][0]["x"] + 5 and rows[-1].get("last_y", rows[-1]["y"]) - line["y"] < 20:
             rows[-1].setdefault("extra", []).append(line["cells"][0])      # a wrapped cell continues the row above
@@ -144,13 +159,28 @@ def build_table(lines, start):
     return rows, i
 
 
+def split_at_columns(cell, starts):
+    """Text widths are estimated, so a long cell can swallow its neighbour. A run that starts exactly where a header column
+    starts is that column's text: split there."""
+    pieces = []
+    for x, text in cell.get("parts") or []:
+        if not pieces or any(abs(x - s) <= 2 and s > pieces[-1]["x"] + 2 for s in starts):
+            pieces.append({"x": x, "texts": [text]})
+        else:
+            pieces[-1]["texts"].append(text)
+    if len(pieces) < 2:
+        return [cell]
+    return [{"x": p["x"], "text": " ".join(" ".join(p["texts"]).split())} for p in pieces]
+
+
 def table_text(rows):
     """(text, cells, header_rows) with exact offsets into the synthesised text."""
     columns = columns_of([{"cells": r["cells"]} for r in rows])
     text, cells, offset = "", [], 0
     for row_number, row in enumerate(rows):
         values = [""] * len(columns)
-        for cell in row["cells"] + row.get("extra", []):
+        starts = [c["x"] for c in rows[0]["cells"]]
+        for cell in [piece for merged in row["cells"] + row.get("extra", []) for piece in split_at_columns(merged, starts)]:
             index = column_index(columns, cell["x"])
             values[index] = (values[index] + " " + cell["text"]).strip()
         parts = []
@@ -174,6 +204,11 @@ def page_to_blocks(page, number, ledger, height, common):
         ledger.block("paragraph", " ".join(c["text"] for c in line["cells"]), origin="header", page=number)
     sizes = heading_sizes(body, base)
     pitch = base * 1.2        # a gap of more than ~1.45 x this starts a new paragraph (wrapped lines sit about 1.4 x the size apart)
+    # A table that ran to the foot of the previous page goes on here: its first line starts in the same columns, with no header.
+    carried = getattr(ledger, "carried_header", None)
+    ledger.carried_header = None
+    if carried and body and continues(carried, body[0]):
+        body = [{**carried, "y": body[0]["y"] + 1000}] + body
     i = 0
     while i < len(body):
         line = body[i]
@@ -183,6 +218,8 @@ def page_to_blocks(page, number, ledger, height, common):
             if len(rows) >= 2:
                 block_text, cells, headers = table_text(rows)
                 ledger.table(block_text, cells, headers, page=number)
+                if headers and nxt == len(body):
+                    ledger.carried_header = {"cells": rows[0]["cells"], "bold": True, "size": line["size"]}
                 i = nxt
                 continue
         if is_heading(line, base):
