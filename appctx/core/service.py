@@ -8,7 +8,7 @@ from ..extract import verify
 from ..ledger import parse
 from ..model import Budget, ModelError, make_provider
 from ..store import Store
-from . import context, phases, pipeline, selfcheck
+from . import context, drift, phases, pipeline, selfcheck
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
@@ -186,6 +186,10 @@ def run(store, app_name, mode, *, root=ROOT, data_dir=DATA, consent=False, as_of
         meta["limits"] = chosen
         meta.update(phase_meta)
         meta["cost"] = limits.cost(usage["prompt_tokens"], usage["completion_tokens"]) if mode == "live" else None
+        compared = store.app_setting(app["id"], "baseline_run")
+        if check["phase"] == "post_development" and compared:
+            meta["baseline_run"] = compared
+            meta["drift"] = drift.compare(store.load_results(compared), results)
         store.event(run_id, "stage: diagrams and self-check")
         meta["diff"] = diff(store.load_results(previous["id"]), results) if previous else None
         store.save_results(run_id, app["id"], results)

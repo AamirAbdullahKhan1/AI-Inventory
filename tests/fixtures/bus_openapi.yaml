@@ -1,0 +1,42 @@
+# synthetic fixture
+openapi: 3.0.3
+info:
+  title: Timetable Service API
+  version: "1.0"
+servers:
+  - url: https://api.example.test/v1
+components:
+  securitySchemes:
+    riderAuth:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://id.example.test/token
+          scopes: {}
+    deviceKey: {type: apiKey, in: header, name: X-Key}
+  schemas:
+    RiderProfile:
+      type: object
+      properties:
+        riderId: {type: string}
+        email:
+          type: string
+security:
+  - riderAuth: []
+paths:
+  /stops/{stopId}:
+    get:
+      summary: Read one stop
+      description: >
+        Returns the stop
+        and its lines.
+      responses:
+        "200": {description: ok}
+  /alerts:
+    post:
+      summary: Publish an alert
+      security:
+        - deviceKey: []
+    get:
+      summary: List alerts
+      security: []

@@ -6,8 +6,9 @@ import traceback
 from ..extract import features, passes, relations, sections as sectioning, tables, verify
 from ..model import Gateway, ModelError, ModelMiss
 from ..resolve.diagram_merge import merge_diagrams
-from ..extract import batching
+from ..extract import apispec, batching
 from ..extract.prompts import compacting
+from ..resolve import zones
 from ..resolve import admission, glossary, taxonomy, analyse, conflicts as find_conflicts, gaps as find_gaps, merge
 from . import ids
 
@@ -125,10 +126,21 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
     log(f"glossary: {len(terms)} line(s) from all documents")
     log(f"{len(latest)} file(s) to process in mode '{provider.mode}'")
     modeled = provider.mode != "off"
+    spec_docs = []
     compact = compacting()
     for item, ledger in zip(latest, ledgers):
         role = ledger["artifact"].get("role")
         read_text = any(u.get("origin") == "image_ocr" for u in ledger["units"])
+        if role == "api_spec":                            # read by rule, never sent to the model
+            doc = passes.Doc(app["name"], ledger)
+            try:
+                apispec.read(doc, index)
+                file_status[doc.aid] = "extracted" if doc.entities else "no_entities_extracted"
+            except ValueError as error:
+                doc.reject({"file": ledger["artifact"]["filename"]}, f"the specification could not be read: {error}")
+                file_status[doc.aid] = "failed"
+            spec_docs.append(doc)
+            continue
         if role != "document" and not read_text:          # a picture upload is a document only when text was read from it
             pictures_read = any(e["status"] in ("read", "poor_quality") for e in picture_coverage.get(item["artifact_id"], []))
             file_status[item["artifact_id"]] = "parsed" if role != "image" or pictures_read else "not_parsed"
@@ -169,7 +181,7 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
         for doc in read:
             log(f"{doc.ledger['artifact']['filename']}: {len(doc.entities)} entities, {len(doc.rejected)} rejected")
     log("stage: checking evidence and merging")
-    entities, suggestions = merge(app["name"], docs)
+    entities, suggestions = merge(app["name"], docs + spec_docs)
     dropped = apply_authority(entities, excluded, index)
     ocr = {u["id"] for u in index.units.values() if u.get("origin") == "image_ocr"}
     for entity in entities.values():                      # text read from a picture is lower confidence: say so on the claim
@@ -210,15 +222,18 @@ def run_pipeline(store, app, provider, *, run_id, as_of=None, budget=None, concu
                          if moved.get(c["entity"], c["entity"]) in entities]
     for note in taxonomy.apply(entities, all_relationships, index, excluded):        # categories and threat-model fields
         log(note)
+    for note in apispec.attach(entities, {d.service_id for d in spec_docs if getattr(d, "service_id", None)}):
+        log(note)
+    zones.apply(entities, index, excluded)                                          # trust zones, regions, exposure
     from ..resolve import inherit, search
     for note in inherit.apply(entities, all_relationships, index):                 # tools from agents, entries from registers
         log(note)
     filled = search.search(gateway, entities, index, ledgers, excluded, log)     # every document, before a field is a gap
     log(f"search of every document filled {filled} field(s)")
     ordered = sorted(entities.values(), key=lambda e: (e["type"], e["name"].casefold(), e["id"]))
-    rejected = [r for doc in docs for r in doc.rejected] + admitted_out
+    rejected = [r for doc in docs + spec_docs for r in doc.rejected] + admitted_out
     failures = [dict(f, artifact_id=doc.aid) for doc in docs for f in doc.failed_sections]
-    for doc in docs:
+    for doc in docs + spec_docs:
         mine = [f for f in failures if f["artifact_id"] == doc.aid]
         coverages.append(coverage_for(doc, doc.ledger, entities, unreviewed_by_doc.get(doc.aid, 0), mine,
                                       picture_coverage.get(doc.aid)))

@@ -12,12 +12,13 @@ import re
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
-from . import identifiers
+from . import identifiers, yamlread
 
 PARSER_VERSION = "1.0"
 MAX_UPLOAD = 25 * 1024 * 1024
 ACCEPTED = {".docx": "document", ".pdf": "document", ".md": "document", ".txt": "document",
             ".mmd": "diagram", ".drawio": "diagram", ".xml": "diagram",
+            ".yaml": "document", ".yml": "document", ".json": "document",
             ".png": "image", ".jpg": "image", ".svg": "image"}
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 ZIP_MEMBERS, ZIP_EXPANDED, ZIP_MEMBER, ZIP_RATIO = 2000, 200 * 1024 * 1024, 60 * 1024 * 1024, 200
@@ -462,6 +463,23 @@ def pdf_chunk(chunk, ledger, page):
 
 
 # ---- Diagram and image files -----------------------------------------------------------------------------------
+def specification(text, ledger):
+    """An OpenAPI or AsyncAPI file is kept line by line and read by rule; any other YAML or JSON is read as text."""
+    try:
+        spec = yamlread.is_api_spec(yamlread.parse(text))
+    except ValueError as error:
+        spec = False
+        ledger.not_read("specification", 1, f"not readable as YAML or JSON: {error}")
+    if not spec:
+        text_blocks(text, ledger, False)
+        return
+    ledger.artifact["role"] = "api_spec"
+    for number, line in enumerate(text.expandtabs(2).split("\n"), 1):
+        if line.strip():
+            block = ledger.block("paragraph", line.rstrip(), split=False, line=number)
+            ledger.unit(block, "s0", "sentence", 0, len(block["original_text"]))
+
+
 def parse(data, filename):
     """Parse uploaded bytes. Never resolves external relationships, never executes anything."""
     if len(data) > MAX_UPLOAD:
@@ -475,6 +493,8 @@ def parse(data, filename):
         docx(data, ledger)
     elif suffix in (".md", ".txt"):
         text_blocks(data.decode("utf-8-sig"), ledger, suffix == ".md")
+    elif suffix in (".yaml", ".yml", ".json"):
+        specification(data.decode("utf-8-sig"), ledger)
     elif suffix == ".pdf":
         pdf(data, ledger)
     elif suffix == ".mmd":

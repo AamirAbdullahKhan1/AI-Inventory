@@ -44,6 +44,9 @@ def classify(ledger, filename=None, config=None):
         return {"doc_type": "DIAGRAM", "confidence": "high" if role == "diagram" else "medium",
                 "needs_confirmation": role != "diagram", "also_covers": [],
                 "reasons": [{"signal": "format", "text": f"{artifact.get('format')} file read as a diagram"}], "scores": {"DIAGRAM": 10}}
+    if role == "api_spec":
+        return {"doc_type": "API_SPEC", "confidence": "high", "needs_confirmation": False, "also_covers": [],
+                "reasons": [{"signal": "format", "text": "an OpenAPI or AsyncAPI specification"}], "scores": {"API_SPEC": 10}}
     blocks = ledger["blocks"]
     headings = [b for b in blocks if b["kind"] == "heading"]
     scores = {code: 0 for code in types}

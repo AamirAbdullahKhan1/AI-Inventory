@@ -1,8 +1,8 @@
-"""Build the Application Context export from .phases import canonical
-from stored results, review decisions and run metadata."""
+"""Build the Application Context export from stored results, review decisions and run metadata."""
 import copy
 
 from ..extract import verify
+from .phases import canonical
 from .vocab import SCHEMA_VERSION, SECTION_OF
 
 SECTION_ORDER = ("requirements", "business_rules", "features", "workflows", "actors", "components", "ai_components",
@@ -111,8 +111,11 @@ def build(results, meta, reviews, app, *, mode):
                                      "reviewer": v["reviewer"], "at": v["at"]} for k, v in sorted(reviews.items())]},
            "rejected": results["rejected"],
            "x_reserved": {"code_entities": [], "dependencies": [], "data_flows": [], "trust_boundaries": []}}
+    from ..diagrams import dataflow
     from ..diagrams.generate import generate
     doc["diagrams"] = doc["diagrams"] + generate(doc)
+    doc["data_flow"] = dataflow.build(doc) if doc["run"]["phase"] == "post_development" else None
+    doc["drift"] = meta.get("drift")
     from .report import build as build_report
     doc["report"] = build_report(doc)
     return doc

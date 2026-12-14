@@ -398,6 +398,6 @@ def open_questions(section, ctx):
             ask("unknown_category", f"What kind of {entity['type'].replace('_', ' ')} is {label(entity)}? No taxonomy word was found.", entity["id"])
     for need in (doc["run"].get("phase_check") or {}).get("required", []):
         if not need.get("present"):
-            ask("missing_document", f"No {' or '.join(need['labels'])} was supplied; it would give {need['reason']}.", None)
+            ask("missing_document", f"No {' or '.join(need['labels'])} was supplied; it would give {need['reason']}.", *[s["artifact_id"] for s in doc["sources"]])
     for item in section["items"]:
         section["text"].append(sentence(item["question"], item["sources"]))

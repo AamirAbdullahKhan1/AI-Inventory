@@ -767,6 +767,33 @@ async function flowView(panel) {
   const holder = el("div", null, el("h3", null, "Architecture diagrams"));
   put(panel, holder);
   await archView(holder);
+  await dataFlowView(panel);
+}
+function saveText(text, name, type) {
+  const link = el("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.append(link); link.click(); link.remove();
+}
+// post-development only: the data flow diagram for security review, and what changed since the pre-development baseline
+async function dataFlowView(panel) {
+  const flow = state.doc.data_flow, drift = state.doc.drift;
+  if (flow) {
+    const box = el("div", { class: "diagram-box" });
+    put(panel, el("h3", null, "Data flow diagram"), el("p", { class: "muted" }, flow.caption + " Thick lines cross a trust boundary."), box,
+      el("div", { class: "row" },
+        el("button", { type: "button", class: "small", onclick: () => saveText(flow.mermaid, "data-flow.mmd", "text/plain") }, "Download Mermaid"),
+        el("button", { type: "button", class: "small", onclick: () => saveText(flow.drawio, "data-flow.drawio", "application/xml") }, "Download draw.io"),
+        el("button", { type: "button", class: "small", onclick: () => saveText(JSON.stringify(flow, null, 2), "data-flow.json", "application/json") }, "Download JSON")),
+      flow.gaps.length ? el("details", null, el("summary", null, `${flow.gaps.length} thing(s) the documents do not say`),
+        el("ul", { class: "plain" }, flow.gaps.map((g) => el("li", null, `${g.subject}: ${g.missing}`)))) : null);
+    try {
+      const { svg } = await window.mermaid.render(`dataflow-${Date.now()}`, flow.mermaid);
+      box.append(document.importNode(new DOMParser().parseFromString(svg, "image/svg+xml").documentElement, true));
+    } catch (error) { box.append(el("p", { class: "notstated" }, "Diagram could not be drawn: " + error.message), el("pre", { class: "json" }, flow.mermaid)); }
+  }
+  if (drift) put(panel, el("h3", null, "Changes since the pre-development baseline"),
+    el("p", { class: "muted" }, "For a person to check. A difference is not by itself a fault."),
+    drift.length ? el("ul", { class: "plain" }, drift.map((o) => el("li", null, badge(o.change, "muted"), ` ${o.what.replace(/_/g, " ")}: ${o.subject}`,
+      o.field ? ` (${o.field.replace(/_/g, " ")}: ${o.before} → ${o.after})` : ""))) : el("p", null, "No differences were found."));
 }
 function componentView(panel) {
   const s = section("component_inventory"), d = state.doc;

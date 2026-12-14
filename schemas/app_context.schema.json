@@ -361,6 +361,18 @@
         "$ref": "#/$defs/relationship"
       }
     },
+    "data_flow": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "drift": {
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "diagrams": {
       "type": "array",
       "items": {

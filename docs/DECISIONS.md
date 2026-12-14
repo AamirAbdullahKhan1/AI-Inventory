@@ -685,3 +685,17 @@ AI fields are at or near full recall. Requirements (recall 0.55) and acceptance 
   post-development; the stored value is not rewritten, and the application list says so once.
 - Each phase shows Required and Optional documents with what each adds. A missing document never blocks a run.
 - A post-development run can name the latest finished pre-development run as its baseline.
+
+## Round 6, part E: post-development
+
+- **API specifications** (OpenAPI and AsyncAPI, YAML or JSON) are read by rule and never sent to a model. The YAML
+  reader is our own and covers the block and inline forms these files use; anchors and aliases are refused. A
+  specification whose title names a known component or external system adds its facts there.
+- **Zones** come only from deployment tables and "runs in the ... subnet" sentences.
+- **Data flow diagram** (post-development only): built from stated and inferred facts; Mermaid, draw.io and JSON in
+  the export. Endpoint security labels only calls into that service. Unknown zones, protocols, authentication and data
+  are listed as gaps.
+- **Drift** against a chosen pre-development run is a list of observations, never conflicts.
+- Fixed on the way: a run without a required document failed its own self-check.
+- Not tested on a realistic pack or with a model: everything here rests on synthetic fixtures. The other session's
+  Case 9 is the first real check.
