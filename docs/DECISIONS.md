@@ -642,3 +642,9 @@ requests have no recorded answer and the offline score is partial (recall 0.945)
 - **Not built:** packing small documents into one call, and merging the inventory and facts calls. Both change prompts and
   evidence handling and need live runs to judge. Prompt caching will not apply while the stable prefix is under 1,024
   tokens.
+
+## Round 5: unseen check on Case 8
+
+One live run, counts only; the miss list has not been read (`receipts/round5-case8-live.json`).
+Recall 0.837, strict precision 0.893, conflicts 4/6, gaps 8/8, self-check 0 failures. Entities, business rules and stated
+AI fields are at or near full recall. Requirements (recall 0.55) and acceptance criteria (0 of 5) did not generalise.

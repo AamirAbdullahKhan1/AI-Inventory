@@ -1,0 +1,176 @@
+{
+  "case": 8,
+  "application": "ReturnRight",
+  "code": "6047cd4 (run at 4f48486, README-only change)",
+  "mode": "live",
+  "as_of": "2026-12-10",
+  "first_run_unseen": true,
+  "miss_list_read": false,
+  "usage": {
+    "calls": 24,
+    "input_tokens": 28267,
+    "output_tokens": 8601,
+    "tokens_per_1000_chars": 1868.2
+  },
+  "selfcheck": {
+    "checks": 3333,
+    "failures": 0
+  },
+  "requirement_fields": {
+    "modality": "14/24",
+    "polarity": "20/24",
+    "kind": "23/24",
+    "metric": "4/6"
+  },
+  "picture_only_recall": "3/4",
+  "other_checks": {
+    "ok": 10,
+    "fail": 1
+  },
+  "scores": {
+    "component": {
+      "expected": 9.0,
+      "found": 9.0,
+      "correct": 9.0,
+      "precision": 1.0,
+      "lenient": 1.0,
+      "recall": 1.0
+    },
+    "data_store": {
+      "expected": 4.0,
+      "found": 4.0,
+      "correct": 4.0,
+      "precision": 1.0,
+      "lenient": 1.0,
+      "recall": 1.0
+    },
+    "integration": {
+      "expected": 5.0,
+      "found": 5.0,
+      "correct": 5.0,
+      "precision": 1.0,
+      "lenient": 1.0,
+      "recall": 1.0
+    },
+    "ai_component": {
+      "expected": 9.0,
+      "found": 9.0,
+      "correct": 9.0,
+      "precision": 1.0,
+      "lenient": 1.0,
+      "recall": 1.0
+    },
+    "actor": {
+      "expected": 5.0,
+      "found": 6.0,
+      "correct": 5.0,
+      "precision": 0.83,
+      "lenient": 0.83,
+      "recall": 1.0
+    },
+    "data_entity": {
+      "expected": 6.0,
+      "found": 5.0,
+      "correct": 5.0,
+      "precision": 1.0,
+      "lenient": 1.0,
+      "recall": 0.83
+    },
+    "feature": {
+      "expected": 6.0,
+      "found": 7.0,
+      "correct": 6.0,
+      "precision": 0.86,
+      "lenient": 0.86,
+      "recall": 1.0
+    },
+    "workflow": {
+      "expected": 0.0,
+      "found": 1.0,
+      "correct": 0.0,
+      "precision": 0.0,
+      "lenient": 1.0,
+      "recall": 1.0
+    },
+    "requirements": {
+      "expected": 44.0,
+      "found": 31.0,
+      "correct": 24.0,
+      "precision": 0.77,
+      "lenient": 0.77,
+      "recall": 0.55
+    },
+    "acceptance_criteria": {
+      "expected": 5.0,
+      "found": 0.0,
+      "correct": 0.0,
+      "precision": 1.0,
+      "lenient": 1.0,
+      "recall": 0.0
+    },
+    "business_rules": {
+      "expected": 4.0,
+      "found": 4.0,
+      "correct": 4.0,
+      "precision": 1.0,
+      "lenient": 1.0,
+      "recall": 1.0
+    },
+    "relationships": {
+      "expected": 29.0,
+      "found": 30.0,
+      "correct": 26.0,
+      "precision": 0.87,
+      "lenient": 0.9,
+      "recall": 0.9
+    },
+    "conflicts": {
+      "expected": 6.0,
+      "found": 4.0,
+      "correct": 4.0,
+      "precision": 1.0,
+      "lenient": 1.0,
+      "recall": 0.67
+    },
+    "gaps": {
+      "expected": 8.0,
+      "found": 8.0,
+      "correct": 8.0,
+      "precision": 1.0,
+      "lenient": 1.0,
+      "recall": 1.0
+    },
+    "ai_fields_stated": {
+      "expected": 50.0,
+      "found": 55.0,
+      "correct": 50.0,
+      "precision": 0.91,
+      "lenient": 0.91,
+      "recall": 1.0
+    },
+    "not_entities": {
+      "expected": 0.0,
+      "found": 0.0,
+      "correct": 0.0,
+      "precision": 1.0,
+      "lenient": 1.0,
+      "recall": 1.0
+    },
+    "not_open_decisions": {
+      "expected": 0.0,
+      "found": 0.0,
+      "correct": 0.0,
+      "precision": 1.0,
+      "lenient": 1.0,
+      "recall": 1.0
+    },
+    "TOTAL": {
+      "expected": 190.0,
+      "found": 178.0,
+      "correct": 159.0,
+      "precision": 0.893,
+      "lenient": 0.903,
+      "recall": 0.837
+    }
+  }
+}
